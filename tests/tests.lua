@@ -4,13 +4,24 @@ local M = require("wowmock")
 
 M.toc = SCENARIO == "retail" and 120100 or 16001
 M.locale = SCENARIO == "retail" and "enUS" or "ruRU"
+-- A client may lack the events the rank menus listen to.
+M.unknownEvents = SCENARIO == "retail" and { SPELL_TEXT_UPDATE = true, SPELL_DATA_LOAD_RESULT = true } or nil
 M.Install(_G)
+if SCENARIO == "ellesmere" or SCENARIO == "later" then
+	M.InstallEllesmere(_G)
+end
+
+if SCENARIO == "later" then
+	-- EllesmereUI is installed, but the player chose the flat look.
+	dMouseOverCastsDB = { version = 4, style = "flat", chars = {} }
+end
 
 if SCENARIO == "saved" then
 	-- Saved by version 1, which bound keys per specialization.
 	dMouseOverCastsDB = {
 		version = 1,
 		enabled = true,
+		style = "bogus",
 		chars = {
 			["Danpiel-Forever"] = { specs = {
 				[1] = { binds = {
@@ -120,10 +131,15 @@ for line in io.lines(ADDON_DIR .. "/dMouseOverCasts.toc") do
 		files[#files + 1] = line:gsub("%s+$", "")
 	end
 end
-check(#files == 7, "toc lists 7 lua files")
+check(#files == 10, "toc lists 10 lua files")
+-- The game reads the file list when it starts: after an update with the game running /reload
+-- loads the new files of the old list only, the files the new version added are missing.
+local ADDED = { ["Skin.lua"] = true, ["Page.lua"] = true, ["Ellesmere.lua"] = true }
 for _, file in ipairs(files) do
-	local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
-	chunk("dMouseOverCasts", ns)
+	if not (SCENARIO == "stale" and ADDED[file]) then
+		local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
+		chunk("dMouseOverCasts", ns)
+	end
 end
 
 local Macro, Macros, Profile, Options = ns.Macro, ns.Macros, ns.Profile, ns.Options
@@ -178,6 +194,64 @@ for _, selfCast in ipairs({ true, false }) do
 	end
 end
 check(Macro.Problem(string.rep("a", 256)) == "toolong" and Macro.Problem(nil) == "empty", "macro problems")
+
+-- Helpful spells for Shift, Ctrl and Alt
+check(Macro.Build(entry({ help = "Flash Heal", shift = "Lesser Heal", harm = "Smite" }))
+	== "#showtooltip\n/cast [mod:shift,@mouseover,help,nodead]Lesser Heal;[@mouseover,help,nodead]Flash Heal;"
+	.. "[@mouseover,harm,nodead][harm,nodead]Smite;[mod:shift]Lesser Heal;Flash Heal",
+	"a variant for Shift, all fallbacks: the friend under the mouse, the enemies, then a plain cast")
+check(Macro.Build(entry({ help = "Flash Heal", shift = "Lesser Heal", harm = "Smite", skipDead = false }))
+	== "#showtooltip\n/cast [mod:shift,@mouseover,help]Lesser Heal;[@mouseover,help]Flash Heal;[@mouseover,harm][harm]Smite;[mod:shift]Lesser Heal;Flash Heal",
+	"the same with dead units kept")
+check(Macro.Build(entry({ help = "Flash Heal", shift = "Lesser Heal", harm = "Smite", selfCast = false }))
+	== "#showtooltip\n/cast [mod:shift,@mouseover,help,nodead]Lesser Heal;[@mouseover,help,nodead]Flash Heal;"
+	.. "[@mouseover,harm,nodead][harm,nodead]Smite;[mod:shift,help,nodead]Lesser Heal;[help,nodead]Flash Heal",
+	"a variant, no self-cast")
+check(Macro.Build(entry({ help = "Flash Heal", shift = "Lesser Heal", harm = "Smite", fallback = "none" }))
+	== "#showtooltip\n/cast [@mouseover,harm,nodead]Smite;[mod:shift,@mouseover,help,nodead][mod:shift,@player]Lesser Heal;"
+	.. "[@mouseover,help,nodead][@player]Flash Heal",
+	"a variant, the mouse or yourself")
+check(Macro.Build(entry({ help = "Flash Heal", shift = "Lesser Heal", harm = "Smite", fallback = "none", selfCast = false }))
+	== "#showtooltip\n/cast [mod:shift,@mouseover,help,nodead]Lesser Heal;[@mouseover,help,nodead]Flash Heal;[@mouseover,harm,nodead]Smite",
+	"a variant, the mouse only")
+check(Macro.Build(entry({ help = "Flash Heal", shift = "Lesser Heal" }))
+	== "#showtooltip\n/cast [mod:shift,@mouseover,help,nodead][mod:shift]Lesser Heal;[@mouseover,help,nodead][]Flash Heal",
+	"helpful spells only: a plain cast for each")
+check(Macro.Build(entry({ help = "Flash Heal", ctrl = "Lesser Heal(Rank 1)", alt = "Resurrection", shift = " ", fallback = "none", selfCast = false }))
+	== "#showtooltip\n/cast [mod:ctrl,@mouseover,help,nodead]Lesser Heal(Rank 1);[mod:alt,@mouseover,help,nodead]Resurrection;[@mouseover,help,nodead]Flash Heal",
+	"Ctrl and Alt, in the order of the keys, with a rank")
+check(Macro.Build(entry({ alt = "Lesser Heal", fallback = "none", selfCast = false }))
+	== "#showtooltip\n/cast [mod:alt,@mouseover,help,nodead]Lesser Heal", "a variant alone makes a macro")
+check(Macro.Build(entry({ shift = "Lesser Heal", harm = "Smite" }))
+	== "#showtooltip\n/cast [mod:shift,@mouseover,help,nodead]Lesser Heal;[@mouseover,harm,nodead][harm,nodead]Smite;[mod:shift]Lesser Heal",
+	"a variant and a harmful spell, nothing helpful without the key")
+
+-- Two ways to write both spells with the target: the helpful names twice with short conditions, or
+-- once with long ones. The first while it fits, otherwise the shorter.
+local pair = { help = "Быстрое исцеление", shift = "Малое исцеление", harm = "Кара" }
+local layouts = Macro.Layouts(entry(pair))
+local ONCE = "#showtooltip\n/cast [@mouseover,harm,nodead]Кара;[mod:shift,@mouseover,help,nodead][mod:shift,noharm][mod:shift,dead]Малое исцеление;"
+	.. "[@mouseover,help,nodead][noharm][dead]Быстрое исцеление;[harm,nodead]Кара"
+check(#layouts == 2 and #layouts[1] == 261 and layouts[2] == ONCE and #ONCE == 243, "Russian names with a variant: 261 bytes with the names twice, 243 with them once")
+check(Macro.Build(entry(pair)) == ONCE and Macro.Problem(ONCE) == nil, "the one that fits is used")
+check(#Macro.Layouts(entry({ help = "Flash Heal", shift = "Lesser Heal", harm = "Smite" })) == 2
+	and #Macro.Layouts(entry({ help = "Flash Heal", shift = "Lesser Heal", harm = "Smite", fallback = "none" })) == 1
+	and #Macro.Layouts(entry({ help = "Flash Heal", shift = "Lesser Heal" })) == 1 and #Macro.Layouts(entry({ harm = "Smite" })) == 1
+	and #Macro.Layouts(entry({})) == 0, "only both spells with the target can be written in two ways")
+local wide = string.rep("я", 40)
+local rescued = Macro.Build(entry({ help = wide, harm = "Лунный огонь" }))
+check(rescued == "#showtooltip\n/cast [@mouseover,harm,nodead]Лунный огонь;[@mouseover,help,nodead][noharm][dead]" .. wide .. ";[harm,nodead]Лунный огонь"
+	and Macro.Problem(rescued) == nil, "a name too long to be written twice is written once (" .. #rescued .. ")")
+local two = Macro.Build(entry({ help = "Flash Heal", shift = "Lesser Heal", alt = "Resurrection", harm = "Smite" }))
+check(Macro.Problem(two) == nil and times(two, "Resurrection") == 2, "two variants and a harmful spell with all fallbacks fit (" .. #two .. ")")
+local full = Macro.Build(entry({ help = "Flash Heal", shift = "Lesser Heal", ctrl = "Resurrection", alt = "Penance", harm = "Smite" }))
+check(Macro.Problem(full) == "toolong", "three variants with all fallbacks do not fit either way (" .. #full .. ")")
+full = Macro.Build(entry({ help = "Flash Heal", shift = "Lesser Heal", ctrl = "Resurrection", alt = "Penance", harm = "Smite", fallback = "none", selfCast = false }))
+check(Macro.Problem(full) == nil and times(full, "Flash Heal") == 1 and times(full, "Penance") == 1 and times(full, "Smite") == 1,
+	"for the unit under the mouse alone they do, every name once (" .. #full .. ")")
+check(Macro.First(entry({ shift = "Lesser Heal(Rank 1)", harm = "Smite" })) == "Lesser Heal(Rank 1)" and Macro.First(entry({})) == nil
+	and Macros.AutoName(entry({ shift = "Lesser Heal(Rank 1)", harm = "Smite" })) == "Lesser Heal" and Macros.AutoName(entry({})) == "dMouseOver",
+	"a macro is named after its first spell")
 check(ns.Utf8Truncate("Быстрое исцеление", 7) == "Быстрое" and ns.Utf8Truncate("abc", 16) == "abc", "UTF-8 truncation")
 
 -- What the generated macro casts, read the way the game reads it --------------
@@ -202,16 +276,41 @@ check(casts({ harm = "Smite" }, { mouseover = FRIEND }) == nil, "harmful only: n
 check(casts({ harm = "Smite", fallback = "none" }, { target = ENEMY }) == nil, "no fallback: the target is ignored")
 check(casts({ help = "Flash Heal", harm = "Smite", selfCast = false }, {}) == nil, "no self-cast: nothing cast with nobody around")
 
--- Every set of options and spells, with every unit under the mouse and in the target, against the
--- order the options stand for: the unit under the mouse, then the target, then yourself. The
--- second value is the unit the macro names; nil is a cast the game aims itself.
+-- Variants: the key that is held picks the helpful spell
+local keyed = { help = "Flash Heal", shift = "Lesser Heal", alt = "Resurrection", harm = "Smite" }
+local function held(fields, units, mods)
+	M.mods = mods
+	local spell = casts(fields, units)
+	M.mods = {}
+	return spell
+end
+check(held(keyed, { mouseover = FRIEND }, {}) == "Flash Heal", "no key: the helpful spell")
+check(held(keyed, { mouseover = FRIEND }, { shift = true }) == "Lesser Heal", "Shift: its variant")
+check(held(keyed, { mouseover = FRIEND }, { alt = true }) == "Resurrection", "Alt: its variant")
+check(held(keyed, { mouseover = FRIEND }, { ctrl = true }) == "Flash Heal", "a key without a variant: the helpful spell")
+check(held(keyed, { mouseover = FRIEND }, { shift = true, alt = true }) == "Lesser Heal", "two keys: the first in the order Shift, Ctrl, Alt")
+check(held(keyed, { mouseover = ENEMY }, { shift = true }) == "Smite", "the harmful spell does not look at the keys")
+check(held(keyed, { target = ENEMY }, { shift = true }) == "Smite", "an enemy target still gets the harmful spell")
+check(held(keyed, { target = FRIEND }, { shift = true }) == "Lesser Heal" and held(keyed, {}, { alt = true }) == "Resurrection",
+	"the variant goes to the friendly target or yourself like the spell itself")
+
+-- Every set of options and spells, with every unit under the mouse and in the target and every key
+-- held, against the order the options stand for: the unit under the mouse, then the target, then
+-- yourself. The second value is the unit the macro names; nil is a cast the game aims itself.
 local DEAD_FRIEND = { friend = true, dead = true }
 local UNITS = { false, FRIEND, ENEMY, DEAD_FRIEND, CORPSE }
-local function wanted(fields, units)
+local function wanted(fields, units, mods)
 	local function suits(unit, friend)
 		return unit and unit.friend == friend and not (fields.skipDead and unit.dead)
 	end
-	local help, harm, target = fields.help, fields.harm, fields.fallback == "target"
+	local help = fields.help
+	for index = #Macro.MODS, 1, -1 do
+		local mod = Macro.MODS[index]
+		if mods[mod] and fields[mod] then
+			help = fields[mod]
+		end
+	end
+	local harm, target = fields.harm, fields.fallback == "target"
 	if help and suits(units.mouseover, true) then
 		return help, "mouseover"
 	elseif harm and suits(units.mouseover, false) then
@@ -224,21 +323,44 @@ local function wanted(fields, units)
 		return help, "player"
 	end
 end
-local cases, wrong = 0, {}
-for _, spells in ipairs({ both, { help = "Flash Heal" }, { harm = "Smite" } }) do
+local SPELL_SETS = {
+	both, { help = "Flash Heal" }, { harm = "Smite" },
+	{ help = "Flash Heal", shift = "Renew", harm = "Smite" },
+	{ help = "Flash Heal", ctrl = "Renew", alt = "Heal" },
+	{ help = "Flash Heal", shift = "Renew", ctrl = "Heal", alt = "Lesser Heal", harm = "Smite" },
+	{ shift = "Renew", harm = "Smite" },
+	{ alt = "Renew" },
+}
+local MOD_SETS = { {}, { shift = true }, { ctrl = true }, { alt = true }, { shift = true, alt = true }, { ctrl = true, alt = true } }
+local cases, layoutCount, wrong = 0, 0, {}
+for _, spells in ipairs(SPELL_SETS) do
 	for _, fallback in ipairs({ "target", "none" }) do
 		for _, selfCast in ipairs({ true, false }) do
 			for _, skipDead in ipairs({ true, false }) do
-				local fields = { help = spells.help, harm = spells.harm, fallback = fallback, selfCast = selfCast, skipDead = skipDead }
-				local text = Macro.Build(entry(fields))
-				for _, mouseover in ipairs(UNITS) do
-					for _, target in ipairs(UNITS) do
-						M.units = { mouseover = mouseover or nil, target = target or nil }
-						local spell, unit = M.MacroSpell(text)
-						local wantedSpell, wantedUnit = wanted(fields, M.units)
-						cases = cases + 1
-						if spell ~= wantedSpell or unit ~= wantedUnit then
-							wrong[#wrong + 1] = text
+				local fields = { fallback = fallback, selfCast = selfCast, skipDead = skipDead }
+				for field, spell in pairs(spells) do
+					fields[field] = spell
+				end
+				-- Every way the macro can be written has to cast the same.
+				local texts = Macro.Layouts(entry(fields))
+				local built = Macro.Build(entry(fields))
+				if built ~= texts[1] and built ~= texts[2] then
+					wrong[#wrong + 1] = "not a layout: " .. tostring(built)
+				end
+				for _, text in ipairs(texts) do
+					layoutCount = layoutCount + 1
+					for _, mods in ipairs(MOD_SETS) do
+						M.mods = mods
+						for _, mouseover in ipairs(UNITS) do
+							for _, target in ipairs(UNITS) do
+								M.units = { mouseover = mouseover or nil, target = target or nil }
+								local spell, unit = M.MacroSpell(text)
+								local wantedSpell, wantedUnit = wanted(fields, M.units, mods)
+								cases = cases + 1
+								if spell ~= wantedSpell or unit ~= wantedUnit then
+									wrong[#wrong + 1] = text
+								end
+							end
 						end
 					end
 				end
@@ -246,8 +368,8 @@ for _, spells in ipairs({ both, { help = "Flash Heal" }, { harm = "Smite" } }) d
 		end
 	end
 end
-M.units = {}
-check(cases == 600 and #wrong == 0, "every set of options casts the right spell at the right unit (" .. #wrong .. " of " .. cases .. " wrong: " .. tostring(wrong[1]) .. ")")
+M.units, M.mods = {}, {}
+check(layoutCount == 80 and cases == 12000 and #wrong == 0, "every set of options casts the right spell at the right unit, however it is written (" .. #wrong .. " of " .. cases .. " wrong: " .. tostring(wrong[1]) .. ")")
 
 -- Spell input ---------------------------------------------------------------
 local text, icon, known = ns.ResolveSpell("2061")
@@ -293,16 +415,71 @@ local heals = {
 	{ text = "Heal", name = "Heal", key = "heal", nameKey = "heal" },
 }
 check(texts(ns.Spellbook.Search(heals, "heal", "harm")) == "Heal, Healing Rain", "the spell typed in full comes first")
+-- The ranks of a spell, for the rank menu
+local function ranks(text)
+	local name, rank, list = ns.Spellbook.Ranks(book, text)
+	local parts = {}
+	for i, item in ipairs(list or {}) do
+		parts[i] = item.rank .. "=" .. item.text
+	end
+	return name .. "|" .. tostring(rank) .. "|" .. (list and table.concat(parts, ",") or "none")
+end
+check(ns.Spellbook.HasRanks() == HAS_RANKS, "only WoW Forever keeps the lower ranks")
+if HAS_RANKS then
+	local LESSER = "Rank 2=Lesser Heal(Rank 2),Rank 1=Lesser Heal(Rank 1)"
+	check(ranks("Lesser Heal") == "Lesser Heal|nil|" .. LESSER, "ranks of a spell, highest first, the name alone is the highest")
+	check(ranks(" lesser heal(rank 1) ") == "Lesser Heal|rank 1|" .. LESSER and ranks("Lesser Heal (Rank 2)") == "Lesser Heal|Rank 2|" .. LESSER,
+		"a rank in the text is found in any case")
+else
+	check(ranks("Lesser Heal") == "Lesser Heal|nil|none", "no ranks to choose from without them in the book")
+end
+check(ranks("Flash Heal") == "Flash Heal|nil|none" and ranks("Healthstone") == "Healthstone|nil|none" and ranks("") == "|nil|none",
+	"no ranks for a spell with one rank or a name the book does not have")
 C_SpellBook.GetSpellBookItemInfo, heals = nil, C_SpellBook.GetSpellBookItemInfo
 check(#ns.Spellbook.Read() == 0, "a client without this spellbook API: no list, no error")
 C_SpellBook.GetSpellBookItemInfo = heals
 
 -- Startup ------------------------------------------------------------------
+if SCENARIO == "stale" then
+	local said = {}
+	local realPrint = print
+	print = function(...) said[#said + 1] = table.concat({ ... }, " ") end
+	local ok, err = pcall(function()
+		M.FireEvent("ADDON_LOADED", "dMouseOverCasts")
+		M.FireEvent("PLAYER_LOGIN")
+		SlashCmdList.DMOUSEOVERCASTS("")
+		dMouseOverCasts_OnAddonCompartmentClick()
+		M.FireEvent("UPDATE_MACROS")
+		M.FireEvent("PLAYER_REGEN_ENABLED")
+	end)
+	print = realPrint
+	check(ok, "new files missing after /reload: no error (" .. tostring(err) .. ")")
+	check(#said == 3 and said[1]:find("/reload", 1, true) and said[3] == said[1], "the addon asks for a restart of the game: at login and on every try to open it")
+	check(#M.categories == 0 and (M.macroWrites or 0) == 0 and dMouseOverCastsDB == nil, "and touches nothing until then")
+	return print(string.format("RESULT %s passed=%d failed=%d", SCENARIO, passed, failed))
+end
 M.FireEvent("ADDON_LOADED", "dMouseOverCasts")
 M.FireEvent("PLAYER_LOGIN")
 check(ns.isForever == (SCENARIO ~= "retail"), "game detection")
 check(dMouseOverCastsDB.version == 4 and dMouseOverCastsDB.chars["Danpiel-Forever"], "character profile created")
 check(#M.categories == 1 and M.categories[1].name == "dMouseOverCasts", "own page in Options > AddOns")
+check(M.euiRegistered == (SCENARIO == "ellesmere" and 1 or nil), "a section in EllesmereUI's panel only in the EllesmereUI look")
+local Ellesmere = ns.Ellesmere
+
+if SCENARIO == "later" then
+	check(dMouseOverCastsDB.style == "flat" and Options:Style() == "flat", "the chosen look is kept")
+	SlashCmdList.DMOUSEOVERCASTS("")
+	check(dMouseOverCastsOptionsFrame:IsShown() and not M.euiPanel:IsShown(), "flat look with EllesmereUI installed: the addon's window")
+	local entries = Options:StyleEntries()
+	check(entries[1].value == "ellesmere" and not entries[1].disabled, "EllesmereUI can be chosen")
+	SlashCmdList.DMOUSEOVERCASTS("style ellesmere")
+	check(dMouseOverCastsOptionsFrame:IsShown(), "the settings move on the next frame")
+	M.RunTimers()
+	check(dMouseOverCastsDB.style == "ellesmere" and M.euiRegistered == 1 and M.euiPanel:IsShown() and not dMouseOverCastsOptionsFrame:IsShown()
+		and Options.pages.flat.frame:GetParent() == Ellesmere.host and Options.pages.flat.frame:IsVisible(),
+		"EllesmereUI chosen later: the section is added then and the page moves into it")
+	return print(string.format("RESULT %s passed=%d failed=%d", SCENARIO, passed, failed))
+end
 
 -- The icon the game shows for a macro right now.
 local function shown(name)
@@ -369,7 +546,7 @@ if SCENARIO == "long" then
 end
 
 if SCENARIO == "saved" then
-	check(dMouseOverCastsDB.chars["Broken-Realm"] == nil and dMouseOverCastsDB.enabled == nil, "old data cleaned up")
+	check(dMouseOverCastsDB.chars["Broken-Realm"] == nil and dMouseOverCastsDB.enabled == nil and dMouseOverCastsDB.style == nil, "old data cleaned up")
 	local entries = Profile:GetEntries()
 	check(#entries == 2, "binds of both specs became macros, duplicates merged")
 	check(entries[1].help == "Flash Heal" and entries[1].fallback == "target" and entries[1].selfCast == true and entries[1].key == nil, "bind converted")
@@ -386,27 +563,48 @@ M.macros.char[1] = { name = "Flash Heal", icon = 1, body = "/cast Flash Heal" }
 M.macros.general[1] = { name = "Mount", icon = 2, body = "/cast Swift Horse" }
 
 -- Settings page --------------------------------------------------------------
+-- Where the settings open: EllesmereUI's panel with EllesmereUI, else the addon's own window. The
+-- retail run goes on in the game's options, with the stock look.
+local page
 SlashCmdList.DMOUSEOVERCASTS("")
-check(M.openedCategory == 77 and Options.created, "/dmo opens the settings page")
-check(not Options.editor:IsShown() and Options.emptyText:IsShown(), "empty list")
+if SCENARIO == "ellesmere" then
+	check(Options:Style() == "ellesmere" and M.euiPanel:IsShown() and not dMouseOverCastsOptionsFrame, "/dmo opens EllesmereUI's panel")
+	page = Options.pages.flat
+	check(page and page.flat and page.frame:GetParent() == Ellesmere.host and page.frame:IsVisible(), "the page is in EllesmereUI's tab")
+	check(M.euiHeight == ns.Page.HEIGHT * 1.25 + 10 + 12, "the tab is as high as the enlarged page")
+else
+	check(Options:Style() == "flat" and dMouseOverCastsOptionsFrame:IsShown() and M.openedCategory == nil, "/dmo opens the addon's window")
+	page = Options.pages.flat
+	check(page and page.flat and page.frame:GetParent() == dMouseOverCastsOptionsFrame and page.frame:IsVisible(), "the page is in the window")
+	check(UISpecialFrames[1] == "dMouseOverCastsOptionsFrame", "Escape closes the window")
+	if SCENARIO == "retail" then
+		SlashCmdList.DMOUSEOVERCASTS("style blizzard")
+		M.RunTimers()
+		check(dMouseOverCastsDB.style == "blizzard" and not dMouseOverCastsOptionsFrame:IsShown() and M.openedCategory == 77 and SettingsPanel:IsShown(),
+			"/dmo style blizzard: the game's options")
+		page = Options.pages.stock
+		check(page and not page.flat and page.frame:IsVisible() and not Options.launcher:IsShown(), "the page is in the game's options, stock look")
+	end
+end
+check(not page.editor:IsShown() and page.emptyText:IsShown(), "empty list")
 
-M.Click(Options.addButton)
+M.Click(page.addButton)
 local e1 = Profile:GetEntries()[1]
-check(e1 and Options.selected == e1 and Options.editor:IsShown(), "new macro selected")
+check(e1 and Options.selected == e1 and page.editor:IsShown(), "new macro selected")
 check(Macros:Status(e1) == "empty" and #M.macros.char == 1, "no game macro without spells")
-check(not Options.pickupButton:IsEnabled(), "nothing to pick up yet")
+check(not page.pickupButton:IsEnabled(), "nothing to pick up yet")
 
 -- Spells create the macro
-M.Type(Options.helpRow.box, "2061")
+M.Type(page.helpRow.box, "2061")
 check(e1.help == "Flash Heal", "typed spell ID stored as name")
 check(e1.created and e1.name == "Flash Heal 2", "macro named after the spell, the player's own name avoided")
 local own = M.Macro("Flash Heal")
 check(own.body == "/cast Flash Heal" and own.icon == 1, "the player's macro untouched")
 local mine = M.Macro("Flash Heal 2")
 check(mine and mine.scope == "char" and mine.icon == Macros.ICON and mine.body == Macro.Build(e1), "character macro created")
-check(Macros:Status(e1) == "ok" and Options.pickupButton:IsEnabled(), "ready to drag")
+check(Macros:Status(e1) == "ok" and page.pickupButton:IsEnabled(), "ready to drag")
 
-M.Type(Options.harmRow.box, "Smite")
+M.Type(page.harmRow.box, "Smite")
 check(M.Macro("Flash Heal 2").body == Macro.Build(e1) and #M.macros.char == 2, "macro updated in place")
 
 -- The button follows the spell: the macro keeps the question mark icon through every edit
@@ -414,105 +612,106 @@ check(M.Macro("Flash Heal 2").icon == Macros.ICON, "edited macro keeps the quest
 check(shown("Flash Heal 2") == 3061, "nobody around: the button shows the helpful spell")
 M.units = { mouseover = ENEMY }
 check(shown("Flash Heal 2") == 1585, "enemy under the mouse: the button shows the harmful spell")
-M.Type(Options.harmRow.box, "Mind Blast")
+M.Type(page.harmRow.box, "Mind Blast")
 check(M.Macro("Flash Heal 2").icon == Macros.ICON and shown("Flash Heal 2") == 9092, "edit with an enemy under the mouse does not pin the icon")
-M.Type(Options.harmRow.box, "Smite")
+M.Type(page.harmRow.box, "Smite")
 M.units = { mouseover = FRIEND }
 check(M.Macro("Flash Heal 2").icon == Macros.ICON and shown("Flash Heal 2") == 3061, "friend under the mouse: the button shows the helpful spell")
 M.units = {}
-M.Type(Options.helpRow.box, "999999")
-check(e1.help == "Flash Heal" and Options.helpRow.box:GetText() == "Flash Heal", "unknown ID rejected")
+M.Type(page.helpRow.box, "999999")
+check(e1.help == "Flash Heal" and page.helpRow.box:GetText() == "Flash Heal", "unknown ID rejected")
 
 -- Drag to the action bar
 M.cursor = nil
-Options.macroIcon.__scripts.OnDragStart(Options.macroIcon)
+page.macroIcon.__scripts.OnDragStart(page.macroIcon)
 check(M.cursor and M.cursor[1] == "macro" and select(1, GetMacroInfo(M.cursor[2])) == "Flash Heal 2", "icon drag picks up the macro")
 M.cursor = nil
-M.Click(Options.pickupButton)
+M.Click(page.pickupButton)
 check(M.cursor and M.cursor[1] == "macro", "button picks up the macro")
 M.cursor = nil
 
 -- Name
-M.Type(Options.nameBox, "Mount")
+M.Type(page.nameBox, "Mount")
 check(e1.customName == "" and M.Macro("Mount").body == "/cast Swift Horse", "name of another macro rejected")
-M.Type(Options.nameBox, "Хил и Кара по маусоверу")
+M.Type(page.nameBox, "Хил и Кара по маусоверу")
 check(e1.customName == "Хил и Кара по ма" and M.Macro("Хил и Кара по ма") and #M.macros.char == 2, "own name, cut to 16 letters, macro renamed")
-M.Type(Options.nameBox, "")
+M.Type(page.nameBox, "")
 check(e1.customName == "" and e1.name == "Flash Heal 2", "empty name: back to the spell name")
 
 -- Options
 local writes = M.macroWrites
 check(M.Macro("Flash Heal 2").body == RENEW_SHORT, "all fallbacks: the macro ends with a plain cast of the helpful spell")
-Options.selfCheck:SetChecked(false)
-M.Click(Options.selfCheck)
+page.selfCheck:SetChecked(false)
+M.Click(page.selfCheck)
 check(e1.selfCast == false and M.Macro("Flash Heal 2").body == RENEW_SHORT:gsub(";Flash Heal$", ";[help,nodead]Flash Heal"),
 	"self-cast option: off, only a friendly target gets the helpful spell")
 check(M.macroWrites == writes + 1, "one write per change")
-Options.deadCheck:SetChecked(false)
-M.Click(Options.deadCheck)
+page.deadCheck:SetChecked(false)
+M.Click(page.deadCheck)
 check(e1.skipDead == false and not M.Macro("Flash Heal 2").body:find("nodead"), "dead units option")
-local menu = Options.fallbackDropdown.__lastMenu
-check(menu and #menu.items == 2, "fallback dropdown has two choices")
-menu.items[2][3]()
-check(e1.fallback == "none" and M.Macro("Flash Heal 2").body == "#showtooltip\n/cast [@mouseover,help]Flash Heal;[@mouseover,harm]Smite", "fallback set to none")
-check(Options.macroBox:GetText() == Macro.Build(e1), "macro preview")
+check(page.targetCheck:GetChecked(), "the target counts until it is turned off")
+page.targetCheck:SetChecked(false)
+M.Click(page.targetCheck)
+check(e1.fallback == "none" and M.Macro("Flash Heal 2").body == "#showtooltip\n/cast [@mouseover,help]Flash Heal;[@mouseover,harm]Smite",
+	"target option: off, only the unit under the mouse")
+check(page.macroBox:GetText() == Macro.Build(e1), "macro preview")
 
 -- Scope
-Options.scopeDropdown.__lastMenu.items[2][3]()
+page.scopeDropdown.__lastMenu.items[2][3]()
 local moved = M.Macro("Flash Heal 2")
 check(e1.scope == "general" and moved and moved.scope == "general" and #M.macros.char == 1, "moved to general macros")
 
 -- Generated macro is read-only; custom macro is editable
-M.Type(Options.macroBox, "/cast hacked")
-check(not e1.custom and Options.macroBox:GetText() == Macro.Build(e1), "generated macro cannot be edited")
-Options.customCheck:SetChecked(true)
-M.Click(Options.customCheck)
+M.Type(page.macroBox, "/cast hacked")
+check(not e1.custom and page.macroBox:GetText() == Macro.Build(e1), "generated macro cannot be edited")
+page.customCheck:SetChecked(true)
+M.Click(page.customCheck)
 check(e1.custom and e1.macro == "#showtooltip\n/cast [@mouseover,help]Flash Heal;[@mouseover,harm]Smite", "custom macro seeded from the generated one")
-M.Type(Options.macroBox, "#showtooltip\n/cast [@cursor] Blizzard")
+M.Type(page.macroBox, "#showtooltip\n/cast [@cursor] Blizzard")
 check(M.Macro("Flash Heal 2").body == "#showtooltip\n/cast [@cursor] Blizzard", "custom macro written")
-M.Type(Options.macroBox, "/cast " .. string.rep("x", 300))
+M.Type(page.macroBox, "/cast " .. string.rep("x", 300))
 check(Macros:Status(e1) == "toolong" and M.Macro("Flash Heal 2").body == "#showtooltip\n/cast [@cursor] Blizzard", "too long macro not written")
-check(Options.macroNote:GetText():find("306 / 255", 1, true), "length counter")
-Options.customCheck:SetChecked(false)
-M.Click(Options.customCheck)
+check(page.macroNote:GetText():find("306 / 255", 1, true), "length counter")
+page.customCheck:SetChecked(false)
+M.Click(page.customCheck)
 
 -- Deleted in the macro window
 DeleteMacro(GetMacroIndexByName("Flash Heal 2"))
 M.FireEvent("UPDATE_MACROS")
 check(Macros:Status(e1) == "missing", "deleted macro noticed")
-M.Click(Options.pickupButton)
+M.Click(page.pickupButton)
 check(M.Macro("Flash Heal 2") and M.cursor and M.cursor[1] == "macro", "picking it up creates it again")
 M.cursor = nil
 
 -- Combat
 M.inCombat = true
-local ok, err = pcall(M.Type, Options.helpRow.box, "Lesser Heal")
+local ok, err = pcall(M.Type, page.helpRow.box, "Lesser Heal")
 check(ok, "change in combat does not call protected API: " .. tostring(err))
 check(Macros.pending[e1] and M.Macro("Flash Heal 2"), "change waits for the end of combat")
-check(Options.statusText:GetText():find("\n", 1, true), "combat note shown")
+check(page.statusText:GetText():find("\n", 1, true), "combat note shown")
 M.inCombat = false
 M.FireEvent("PLAYER_REGEN_ENABLED")
 check(not Macros.pending[e1] and M.Macro("Lesser Heal") and not M.Macro("Flash Heal 2"), "written after combat")
 
 -- Spell input by drag and link
-M.Click(Options.addButton)
+M.Click(page.addButton)
 local e2 = Options.selected
 check(e2 ~= e1 and #Profile:GetEntries() == 2, "second macro")
 M.cursor = { "spell", 12, "spell", 8092 }
-Options.harmRow.icon.__scripts.OnReceiveDrag(Options.harmRow.icon)
+page.harmRow.icon.__scripts.OnReceiveDrag(page.harmRow.icon)
 check(e2.harm == "Mind Blast" and M.cursor == nil and M.Macro("Mind Blast").scope == "char", "spell dragged from the spellbook")
-Options.helpRow.box:SetFocus()
+page.helpRow.box:SetFocus()
 ChatEdit_InsertLink("|cff71d5ff|Hspell:2006:0|h[Resurrection]|h|r")
-check(e2.help == "Resurrection" and not Options.helpRow.box:HasFocus(), "shift-clicked spell link inserted")
+check(e2.help == "Resurrection" and not page.helpRow.box:HasFocus(), "shift-clicked spell link inserted")
 check(e2.name == "Resurrection" and M.Macro("Resurrection") and not M.Macro("Mind Blast"), "name follows the first spell")
 M.cursor = { "item", 5512, "|Hitem:5512|h[Healthstone]|h" }
-M.Click(Options.helpRow.icon, "LeftButton")
-check(e2.help == "Healthstone" and Options.helpRow.note:GetText() ~= "", "item dropped, flagged as not a spell")
-M.Click(Options.helpRow.icon, "RightButton")
+M.Click(page.helpRow.icon, "LeftButton")
+check(e2.help == "Healthstone" and page.helpRow.note:GetText() ~= "", "item dropped, flagged as not a spell")
+M.Click(page.helpRow.icon, "RightButton")
 check(e2.help == "" and M.Macro("Mind Blast"), "right click clears spell")
 
 -- Spellbook list under the spell boxes ---------------------------------------
-local Suggest, helpBox, harmBox = Options.Suggest, Options.helpRow.box, Options.harmRow.box
+local Suggest, helpBox, harmBox = page.suggest, page.helpRow.box, page.harmRow.box
 local function open()
 	return Suggest.frame:IsShown()
 end
@@ -544,7 +743,7 @@ check(e2.help == "Resurrection" and not open() and not helpBox:HasFocus(), "Tab 
 M.Input(helpBox, "heal")
 check(offered() == "Flash Heal, Lesser Heal", "two spells offered")
 M.Key(helpBox, "ENTER")
-check(e2.help == "heal" and not open() and Options.helpRow.note:GetText() ~= "", "Enter without a highlight keeps the text as typed")
+check(e2.help == "heal" and not open() and page.helpRow.note:GetText() ~= "", "Enter without a highlight keeps the text as typed")
 
 -- Up and Down
 M.Input(harmBox, "s")
@@ -562,16 +761,16 @@ check(e2.harm == "Resurrection" and not open(), "Enter takes the row chosen with
 -- Mouse
 M.Input(helpBox, "p")
 check(offered() == "Penance, Portal: Stormwind", "helpful box: spells for friends first")
-M.Click(Suggest.list.__rows[2])
+M.MouseClick(Suggest.list.__rows[2])
 check(e2.help == "Portal: Stormwind" and not open() and not helpBox:HasFocus() and helpBox:GetText() == "Portal: Stormwind", "a click takes the spell")
 
 -- The arrow button: the whole book
-M.Click(Options.harmRow.browse)
+M.MouseClick(page.harmRow.browse)
 check(open() and harmBox:HasFocus() and Suggest.selected == nil, "arrow button opens the list and gives the box the keyboard")
 check(offered() == "Mind Blast, Penance, Smite, Лунный огонь, Flash Heal, Lesser Heal, Portal: Stormwind, Resurrection, Shadowform, Омоложение", "whole book in the list")
 M.Input(harmBox, "лун")
 check(offered() == "Лунный огонь" and Suggest.selected == 1, "typing narrows the open list down")
-M.Click(Options.harmRow.browse)
+M.MouseClick(page.harmRow.browse)
 check(not open() and e2.harm == "Resurrection", "arrow button again closes the list")
 M.Key(harmBox, "ESCAPE")
 check(e2.harm == "Resurrection" and harmBox:GetText() == "Resurrection", "Escape puts the spell back in the box")
@@ -599,7 +798,7 @@ M.Key(helpBox, "ENTER")
 check(e2.help == "fl", "with the list closed Enter keeps the text")
 M.Input(helpBox, "fl")
 harmBox:SetFocus()
-check(not open() and not Suggest:IsOpen(Options.harmRow), "the list goes away with the keyboard")
+check(not open() and not Suggest:IsOpen(page.harmRow), "the list goes away with the keyboard")
 harmBox:ClearFocus()
 
 -- Not in the book
@@ -612,37 +811,78 @@ check(open() and #Suggest.items == 10 and Suggest.selected == nil, "emptied box:
 M.Key(helpBox, "ENTER")
 check(e2.help == "" and not open(), "Enter in an empty box clears the spell")
 
+-- A client that takes the keyboard from the box on the mouse press, before the click reaches the
+-- list (WoW Forever 1.60.1.71091)
+M.clickClearsFocus = true
+M.Input(helpBox, "p")
+M.MouseClick(Suggest.list.__rows[2])
+check(e2.help == "Portal: Stormwind" and not open() and helpBox:GetText() == "Portal: Stormwind", "keyboard taken on the press: a click still takes the spell")
+M.Input(helpBox, "fl")
+M.MouseClick(Suggest.frame)
+check(open() and not helpBox:HasFocus() and e2.help == "Portal: Stormwind", "a click on the list itself keeps it open and stores nothing yet")
+M.MouseClick(Suggest.list.__rows[1])
+check(e2.help == "Flash Heal" and not open(), "a row after that still takes the spell")
+M.Input(helpBox, "heal")
+M.MouseClick(Suggest.frame)
+M.MouseClick(page.frame)
+check(not open() and e2.help == "heal", "a click elsewhere then stores the text as typed")
+M.MouseClick(page.harmRow.browse)
+check(open() and harmBox:HasFocus(), "arrow opens the book")
+M.MouseClick(page.harmRow.browse)
+check(not open() and e2.harm == "Mind Blast" and harmBox:GetText() == "Mind Blast", "arrow again closes it, the spell unchanged")
+M.Input(helpBox, "heal")
+helpBox.__mouseOver = true
+M.Key(helpBox, "ENTER")
+helpBox.__mouseOver = nil
+check(e2.help == "heal" and not open(), "Enter with the mouse over the box still stores the text")
+M.Input(helpBox, "")
+M.Key(helpBox, "ENTER")
+M.clickClearsFocus = false
+
+-- Errors in the page's handlers reach the chat instead of being swallowed
+local printed = {}
+local realPrint = print
+print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+local realRead = ns.Spellbook.Read
+ns.Spellbook.Read = function() error("spellbook broke") end
+M.Input(helpBox, "fl")
+M.Input(helpBox, "fla")
+ns.Spellbook.Read = realRead
+print = realPrint
+check(#printed == 1 and printed[1]:find("spellbook broke", 1, true), "a handler error is printed once")
+M.Key(helpBox, "ESCAPE")
+
 if HAS_RANKS then
 	M.Input(helpBox, "lesser heal")
 	check(offered() == "Lesser Heal, Lesser Heal(Rank 1)" and Suggest.list.__rows[2].text:GetText():find("Rank 1", 1, true), "lower ranks listed under their spell")
 	M.Key(helpBox, "DOWN")
 	M.Key(helpBox, "ENTER")
 	check(e2.help == "Lesser Heal(Rank 1)" and M.Macro(e2.name).body:find("]Lesser Heal(Rank 1);", 1, true), "a lower rank goes into the macro with its rank")
-	M.Click(Options.helpRow.icon, "RightButton")
+	M.Click(page.helpRow.icon, "RightButton")
 end
 
 -- A hand-written macro has no spell boxes to fill
-Options.customCheck:SetChecked(true)
-M.Click(Options.customCheck)
-check(not Options.helpRow.browse:IsEnabled() and not Options.harmRow.browse:IsEnabled(), "no list for a hand-written macro")
-Options.customCheck:SetChecked(false)
-M.Click(Options.customCheck)
-check(Options.helpRow.browse:IsEnabled() and e2.help == "" and e2.harm == "Mind Blast" and M.Macro("Mind Blast"), "back to the generated macro")
+page.customCheck:SetChecked(true)
+M.Click(page.customCheck)
+check(not page.helpRow.browse:IsEnabled() and not page.harmRow.browse:IsEnabled(), "no list for a hand-written macro")
+page.customCheck:SetChecked(false)
+M.Click(page.customCheck)
+check(page.helpRow.browse:IsEnabled() and e2.help == "" and e2.harm == "Mind Blast" and M.Macro("Mind Blast"), "back to the generated macro")
 
 -- No room
 for i = #M.macros.char + 1, 18 do M.macros.char[i] = { name = "Filler" .. i, icon = 1, body = "" } end
-M.Click(Options.addButton)
+M.Click(page.addButton)
 local e3 = Options.selected
-M.Type(Options.helpRow.box, "Flash Heal")
+M.Type(page.helpRow.box, "Flash Heal")
 check(Macros:Status(e3) == "full" and not e3.created, "full macro list reported")
 
 -- List rows
-check(#Options.list.__rows == 3, "list shows macros")
-M.Click(Options.list.__rows[1])
+check(#page.list.__rows == 3, "list shows macros")
+M.Click(page.list.__rows[1])
 check(Options.selected == e1, "row click selects")
 
 -- Delete
-M.Click(Options.deleteButton)
+M.Click(page.deleteButton)
 check(M.lastPopup and M.lastPopup.which == "DMOUSEOVERCASTS_CONFIRM", "delete asks first")
 M.inCombat = true
 M.lastPopup.data()
@@ -651,6 +891,212 @@ M.inCombat = false
 M.lastPopup.data()
 check(#Profile:GetEntries() == 2 and not M.Macro("Lesser Heal") and Options.selected == e2, "entry and game macro deleted")
 check(M.Macro("Flash Heal").body == "/cast Flash Heal" and M.Macro("Mount"), "the player's macros survived")
+
+-- Variants for Shift, Ctrl and Alt ---------------------------------------------
+check(Options.selected == e2 and e2.help == "" and e2.harm == "Mind Blast", "the second macro: a harmful spell only")
+M.Type(page.rows.help.box, "Flash Heal")
+M.Type(page.rows.shift.box, "Lesser Heal")
+check(e2.shift == "Lesser Heal" and M.Macro(e2.name).body
+	== "#showtooltip\n/cast [mod:shift,@mouseover,help,nodead]Lesser Heal;[@mouseover,help,nodead]Flash Heal;"
+	.. "[@mouseover,harm,nodead][harm,nodead]Mind Blast;[mod:shift]Lesser Heal;Flash Heal", "a spell in the Shift row goes into the macro")
+M.units = { mouseover = FRIEND }
+check(shown(e2.name) == 3061, "no key held: the button shows the helpful spell")
+M.mods = { shift = true }
+check(shown(e2.name) == 3052, "Shift held: the button shows its variant")
+M.units, M.mods = {}, {}
+M.cursor = { "spell", 12, "spell", 2006 }
+M.Click(page.rows.alt.icon, "LeftButton")
+check(e2.alt == "Resurrection" and M.Macro(e2.name).body:find("[mod:alt,@mouseover,help,nodead]Resurrection;", 1, true)
+	and M.Macro(e2.name).body:find(";[mod:alt]Resurrection;Flash Heal", 1, true), "a spell dropped on the Alt row")
+M.Click(page.rows.alt.icon, "RightButton")
+check(e2.alt == "" and not M.Macro(e2.name).body:find("mod:alt", 1, true), "and cleared again")
+local listed
+for _, row in ipairs(page.list.__rows) do
+	if row.__data == e2 then
+		listed = row.sub:GetText()
+	end
+end
+check(listed and listed:find("Flash Heal", 1, true) and listed:find("Lesser Heal", 1, true) and listed:find("Mind Blast", 1, true),
+	"the list row names every spell of the macro")
+
+-- Ranks
+local rankMenu = page.rows.shift.rank
+if HAS_RANKS then
+	local function chosen()
+		for index, item in ipairs(rankMenu.__lastMenu.items) do
+			if item[5] then
+				return index
+			end
+		end
+	end
+	check(rankMenu:IsShown() and #rankMenu.__lastMenu.items == 3 and chosen() == 1, "rank menu next to a spell with ranks: the highest is chosen")
+	check(not page.rows.help.rank:IsShown() and not page.rows.ctrl.rank:IsShown(), "no rank menu for a spell with one rank or an empty row")
+	rankMenu.__lastMenu.items[3][3]()
+	check(e2.shift == "Lesser Heal(Rank 1)" and chosen() == 3 and page.rows.shift.box:GetText() == "Lesser Heal(Rank 1)"
+		and M.Macro(e2.name).body:find("[mod:shift,@mouseover,help,nodead]Lesser Heal(Rank 1);", 1, true)
+		and M.Macro(e2.name).body:find(";[mod:shift]Lesser Heal(Rank 1);", 1, true), "a rank chosen in the menu goes into the macro")
+	rankMenu.__lastMenu.items[2][3]()
+	check(e2.shift == "Lesser Heal(Rank 2)" and chosen() == 2, "the highest rank can be fixed too")
+	rankMenu.__lastMenu.items[1][3]()
+	check(e2.shift == "Lesser Heal" and chosen() == 1, "and back to the highest one, whatever it becomes")
+	-- The same spell with two ranks: Shift for the lower one
+	M.Type(page.rows.help.box, "Lesser Heal")
+	M.Type(page.rows.shift.box, "lesser heal(rank 1)")
+	check(page.rows.help.rank:IsShown() and chosen() == 3 and M.Macro(e2.name).body:find("[mod:shift,@mouseover,help,nodead]lesser heal(rank 1);[@mouseover,help,nodead]Lesser Heal;", 1, true),
+		"two ranks of one spell in one macro")
+	M.Type(page.rows.help.box, "Flash Heal")
+	M.Type(page.rows.shift.box, "Lesser Heal")
+
+	-- A lower rank whose rank text the client has not loaded yet
+	M.spells[25315] = { name = "Renew", rank = "Rank 2", help = true }
+	M.spells[139] = { name = "Renew", rank = "", help = true }
+	table.insert(M.book[2].items, { id = 25315 })
+	table.insert(M.book[2].items, { id = 139, lowRank = true })
+	M.Type(page.rows.ctrl.box, "Renew")
+	check(e2.ctrl == "Renew" and not page.rows.ctrl.rank:IsShown() and M.loadRequests[139] == 1 and ns.Spellbook.waiting, "a rank without its text is asked for")
+	Options:Refresh()
+	check(M.loadRequests[139] == 1, "once")
+	M.spells[139].rank = "Rank 1"
+	M.FireEvent("SPELL_DATA_LOAD_RESULT", 139, true)
+	M.FireEvent("SPELL_TEXT_UPDATE", 139)
+	check(not page.rows.ctrl.rank:IsShown() and #M.timers == 1, "the page waits a moment for the rest of the texts")
+	M.RunTimers()
+	check(page.rows.ctrl.rank:IsShown() and #page.rows.ctrl.rank.__lastMenu.items == 3 and not ns.Spellbook.waiting, "the rank menu appears once the text is loaded")
+	M.FireEvent("SPELL_DATA_LOAD_RESULT", 2061, true)
+	check(#M.timers == 0, "spell data loaded for others is none of the page's business")
+	M.FireEvent("SPELLS_CHANGED")
+	check(#M.timers == 1, "a change to the book is")
+	M.RunTimers()
+	M.Click(page.rows.ctrl.icon, "RightButton")
+else
+	check(not rankMenu:IsShown() and not page.rows.help.rank:IsShown(), "no rank menus on a client without ranks")
+end
+M.Click(page.rows.shift.icon, "RightButton")
+M.Click(page.rows.help.icon, "RightButton")
+check(e2.help == "" and e2.shift == "" and M.Macro(e2.name).body == "#showtooltip\n/cast [@mouseover,harm,nodead][harm,nodead]Mind Blast",
+	"with the variants cleared the macro is the short one again")
+
+-- A hand-written macro has no variant rows either
+page.customCheck:SetChecked(true)
+M.Click(page.customCheck)
+check(not page.rows.shift.browse:IsEnabled() and not page.rows.alt.box:IsEnabled() and not page.targetCheck:IsEnabled(), "no variants for a hand-written macro")
+page.customCheck:SetChecked(false)
+M.Click(page.customCheck)
+
+-- Looks ---------------------------------------------------------------------------
+local function look()
+	for index, item in ipairs(page.styleDropdown.__lastMenu.items) do
+		if item[5] then
+			return item[4], index
+		end
+	end
+end
+local styles = Options:StyleEntries()
+check(#styles == 3 and styles[1].value == "ellesmere" and styles[2].value == "flat" and styles[3].value == "blizzard", "three looks to choose from")
+check(#page.styleDropdown.__lastMenu.items == 3 and look() == Options:Style(), "the look menu shows the look in use")
+SlashCmdList.DMOUSEOVERCASTS("style bogus")
+check(Options:Style() == look() and #M.timers == 0, "an unknown look is not taken")
+
+if SCENARIO == "ellesmere" then
+	check(not styles[1].disabled and dMouseOverCastsDB.style == nil and look() == "ellesmere", "EllesmereUI is the look until another is chosen")
+	-- EllesmereUI's panel does not open in combat
+	M.eui:Hide()
+	check(not page.frame:IsVisible(), "the page goes with EllesmereUI's panel")
+	M.inCombat = true
+	SlashCmdList.DMOUSEOVERCASTS("")
+	check(dMouseOverCastsOptionsFrame:IsShown() and not M.euiPanel:IsShown() and page.frame:GetParent() == dMouseOverCastsOptionsFrame and page.frame:IsVisible(),
+		"in combat the settings open in the addon's window")
+	M.inCombat = false
+	SlashCmdList.DMOUSEOVERCASTS("")
+	check(M.euiPanel:IsShown() and not dMouseOverCastsOptionsFrame:IsShown() and page.frame:GetParent() == Ellesmere.host and page.frame:IsVisible(),
+		"after combat back in EllesmereUI's panel: the page moves there")
+	check(#page.list.__rows == #Profile:GetEntries() and Options.selected == e2, "with its macros and the selection")
+
+	-- The flat look: the addon's window
+	page.styleDropdown.__lastMenu.items[2][3]()
+	check(M.euiPanel:IsShown(), "nothing moves in the middle of the click")
+	M.RunTimers()
+	check(dMouseOverCastsDB.style == "flat" and not M.euiPanel:IsShown() and dMouseOverCastsOptionsFrame:IsShown()
+		and page.frame:GetParent() == dMouseOverCastsOptionsFrame and look() == "flat", "flat look chosen: EllesmereUI's panel closes, the window opens")
+	M.eui.OpenPlugin("dMouseOverCasts")
+	check(page.frame:GetParent() == Ellesmere.host and not dMouseOverCastsOptionsFrame:IsShown() and page.frame:IsVisible(),
+		"the section stays in EllesmereUI's panel until a reload and still shows the page")
+	M.eui:Hide()
+	SlashCmdList.DMOUSEOVERCASTS("")
+	check(dMouseOverCastsOptionsFrame:IsShown() and not M.euiPanel:IsShown(), "/dmo opens the window now")
+
+	-- The search of EllesmereUI builds its pages out of sight: nothing of ours to build
+	local host = Ellesmere.host
+	M.euiPrebuild = true
+	check(Ellesmere:BuildPage(M.euiPanel, -10) == M.euiHeight and Ellesmere.host == host, "the search pass builds nothing")
+	M.euiPrebuild = false
+
+	SlashCmdList.DMOUSEOVERCASTS("style ellesmere")
+	M.RunTimers()
+	check(dMouseOverCastsDB.style == "ellesmere" and M.euiPanel:IsShown() and not dMouseOverCastsOptionsFrame:IsShown() and M.euiRegistered == 1
+		and page.frame:GetParent() == Ellesmere.host, "/dmo style ellesmere: back in EllesmereUI's panel, the section added once")
+
+	-- EllesmereUI gone on the next login
+	local eui = EllesmereUI
+	EllesmereUI = nil
+	check(Options:Style() == "flat" and Options:StyleEntries()[1].disabled and not Ellesmere:Open(), "without EllesmereUI its look falls back to the flat one")
+	EllesmereUI = eui
+else
+	check(styles[1].disabled and styles[1].text:find("(", 1, true) and not styles[2].disabled and not styles[3].disabled, "EllesmereUI is listed as not installed")
+	local before = dMouseOverCastsDB.style
+	SlashCmdList.DMOUSEOVERCASTS("style ellesmere")
+	check(dMouseOverCastsDB.style == before and #M.timers == 0, "and cannot be chosen")
+	dMouseOverCastsDB.style = "ellesmere"
+	check(Options:Style() == "flat", "its look saved by a client that had it falls back to the flat one")
+	dMouseOverCastsDB.style = before
+
+	-- From one look to the other and back, through the menu of the page on screen
+	local flat, window = Options.pages.flat, dMouseOverCastsOptionsFrame
+	if SCENARIO == "forever" then
+		check(look() == "flat" and Options.pages.stock == nil, "flat look so far, the page of the game's options is not built")
+		page.styleDropdown.__lastMenu.items[3][3]()
+		check(window:IsShown(), "nothing moves in the middle of the click")
+		M.RunTimers()
+		check(dMouseOverCastsDB.style == "blizzard" and not window:IsShown() and SettingsPanel:IsShown() and M.openedCategory == 77, "Blizzard look chosen: the game's options open")
+	end
+	local stock = Options.pages.stock
+	page = stock
+	check(stock and stock ~= flat and not stock.flat and stock.frame:IsVisible() and not flat.frame:IsVisible() and look() == "blizzard",
+		"the game's options have a page of their own, in the stock look")
+	check(#stock.list.__rows == #Profile:GetEntries() and Options.selected == e2 and stock.rows.harm.box:GetText() == "Mind Blast", "with the same macros and selection")
+	M.Type(stock.rows.ctrl.box, "Flash Heal")
+	check(e2.ctrl == "Flash Heal", "and it edits them")
+	stock.styleDropdown.__lastMenu.items[2][3]()
+	M.RunTimers()
+	page = flat
+	check(dMouseOverCastsDB.style == "flat" and not SettingsPanel:IsShown() and window:IsShown() and flat.frame:IsVisible() and look() == "flat",
+		"flat look chosen: the game's options close, the window opens")
+	check(flat.rows.ctrl.box:GetText() == "Flash Heal", "the window shows what was changed in the game's options")
+	M.Click(flat.rows.ctrl.icon, "RightButton")
+
+	-- The game's options in the flat look: a button that opens the window
+	window:Hide()
+	Settings.OpenToCategory(77)
+	check(Options.launcher:IsVisible() and not stock.frame:IsShown() and Options.launcherText:GetText():find("/dmo", 1, true), "game's options, flat look: a note and two buttons")
+	M.Click(Options.launcherOpen)
+	check(not SettingsPanel:IsShown() and window:IsShown() and flat.frame:IsVisible(), "the first opens the window")
+	window:Hide()
+	Settings.OpenToCategory(77)
+	M.Click(Options.launcherHere)
+	M.RunTimers()
+	check(dMouseOverCastsDB.style == "blizzard" and SettingsPanel:IsShown() and stock.frame:IsVisible() and not Options.launcher:IsShown() and not window:IsShown(),
+		"the second brings the settings into the game's options")
+	if SCENARIO == "forever" then
+		SlashCmdList.DMOUSEOVERCASTS("style flat")
+		M.RunTimers()
+		check(window:IsShown() and not SettingsPanel:IsShown(), "/dmo style flat")
+	end
+end
+
+-- The look survives a login
+local style = dMouseOverCastsDB.style
+Profile:Init()
+check(dMouseOverCastsDB.style == style, "the chosen look is saved")
 
 -- Slash commands
 ok, err = pcall(SlashCmdList.DMOUSEOVERCASTS, "list")

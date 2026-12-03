@@ -9,7 +9,7 @@ local L = setmetatable({}, {
 })
 ns.L = L
 
-L.HELP = "Pick a helpful spell for friends and a harmful one for enemies: the addon writes a regular macro. "
+L.HELP = "Pick a helpful spell for friends and a harmful one for enemies, or just one of them: the addon writes a regular macro. "
 	.. "Drag its icon to an action bar. The unit under the mouse is the target, unit frames included."
 
 if GetLocale() ~= "ruRU" then
@@ -17,8 +17,13 @@ if GetLocale() ~= "ruRU" then
 end
 
 local R = {
-	HELP = "Выберите помогающее заклинание для союзников и атакующее для врагов — аддон создаст обычный макрос. "
+	HELP = "Выберите помогающее заклинание для союзников и атакующее для врагов, можно только одно из них — аддон создаст обычный макрос. "
 		.. "Перетащите его иконку на панель команд. Цель — тот, кто под мышкой, в том числе на рамках юнитов.",
+	["(not installed)"] = "(не установлен)",
+	["Alt is also the game's self-cast key by default: with it held, a cast without a unit may go to you."] =
+		"Alt в игре по умолчанию ещё и клавиша применения на себя: с ним заклинание без цели может уйти на вас.",
+	["Cast instead of the one above: another spell or another rank. %s with the key of the macro must not be bound to anything else."] =
+		"Колдуется вместо заклинания выше: другое заклинание или другой ранг. Сочетание %s с клавишей макроса не должно быть занято другим действием.",
 	["Changes made in combat are written after combat."] = "Изменения, сделанные в бою, запишутся после боя.",
 	["Click: settings"] = "Клик: настройки",
 	["Commands:"] = "Команды:",
@@ -29,30 +34,48 @@ local R = {
 	["Drag this icon to an action bar. The macro is also in the game's macro window (/macro)."] =
 		"Перетащите эту иконку на панель команд. Макрос также есть в окне макросов игры (/macro).",
 	["Edit the macro by hand"] = "Править макрос вручную",
+	["EllesmereUI is not installed."] = "EllesmereUI не установлен.",
+	["Enemy"] = "Враг",
+	["Flat"] = "Плоский",
+	["Friend"] = "Союзник",
 	["Harmful spell: enemy under the mouse"] = "Атакующее заклинание — враг под мышкой",
+	["Helpful spell while %s is held"] = "Помогающее заклинание при зажатом %s",
 	["Helpful spell: friend under the mouse"] = "Помогающее заклинание — союзник под мышкой",
 	["Macro name"] = "Название макроса",
+	["Macros"] = "Макросы",
 	["Macros cannot be changed in combat."] = "В бою макросы менять нельзя.",
+	["Macros that cast on the unit under the mouse, written for you."] = "Макросы, которые колдуют в того, кто под мышкой, — без ручного набора.",
+	["Mouseover macros"] = "Макросы по маусоверу",
 	["New macro"] = "Новый макрос",
 	["No free macro slot there."] = "Там нет свободного места для макроса.",
 	["No macros yet. Open the settings with /dmo."] = "Макросов пока нет. Настройки: /dmo.",
 	["No macros yet: press \"New macro\"."] = "Макросов пока нет: нажмите «Новый макрос».",
-	["Nothing suitable under the mouse"] = "Под мышкой никого подходящего",
+	["Nobody suitable under the mouse: cast on the target"] = "Под мышкой никого подходящего — колдовать на цель",
+	["Open settings"] = "Открыть настройки",
 	["Otherwise the helpful spell on yourself"] = "Иначе помогающее — на себя",
 	["Pick a spell from your spellbook. Or just type in the box: the list shows the matching spells."] =
 		"Выбрать заклинание из книги. Можно и просто печатать в поле: список покажет подходящие заклинания.",
 	["Pick up the macro"] = "Взять макрос",
-	["Stored in"] = "Где хранить",
-	["There is already a macro named %s."] = "Макрос с названием %s уже есть.",
-	["Too long: pick \"do nothing\" above, then each spell is named once. Or shorten the macro by hand."] =
-		"Слишком длинный: выберите выше «ничего не делать», тогда каждое заклинание пишется один раз. Или сократите макрос вручную.",
+	["Rank to cast"] = "Какой ранг колдовать",
+	["Settings look"] = "Стиль настроек",
+	["Show them here"] = "Показывать здесь",
 	["Skip dead units (turn off for resurrection)"] = "Пропускать мёртвых (выключите для воскрешения)",
+	["Stored in"] = "Где хранить",
+	["The addon was updated while the game was running. Restart the game to finish: /reload does not load new files."] =
+		"Аддон обновился, пока игра была запущена. Перезапустите игру: /reload не загружает новые файлы.",
+	["The highest one follows you as you learn new ranks; a rank chosen here stays."] =
+		"Высший меняется сам, когда вы учите новые ранги; выбранный здесь ранг остаётся.",
+	["The settings have the %s look and open in a place of their own: /dmo."] = "Настройки в стиле «%s» открываются в своём окне: /dmo.",
+	["There is already a macro named %s."] = "Макрос с названием %s уже есть.",
+	["Too long: a game macro holds 255 bytes. Take out a spell or a fallback, or shorten the macro by hand."] =
+		"Слишком длинный: в макрос игры входит 255 байт. Уберите заклинание или запасной вариант либо сократите макрос вручную.",
 	["Unknown spell: %s"] = "Неизвестное заклинание: %s",
-	["cast on the target"] = "колдовать на текущую цель",
 	["character macros"] = "макросы персонажа",
+	["choose the look of the settings"] = "выбрать стиль настроек",
 	["deleted from your macros"] = "удалён из списка макросов",
-	["do nothing"] = "ничего не делать",
+	["error, please report it:"] = "ошибка, сообщите о ней:",
 	["general macros"] = "общие макросы",
+	["highest"] = "высший",
 	["in your macros: drag it to a bar"] = "готов — перетащите на панель",
 	["macro is too long"] = "слишком длинный макрос",
 	["no free macro slot"] = "нет места для макроса",

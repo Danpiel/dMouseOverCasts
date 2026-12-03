@@ -16,7 +16,7 @@ for name in sorted(os.listdir(addon)):
             print("SYNTAX", name, err)
             failed = True
 
-for scenario in ["forever", "retail", "saved", "pinned", "long"]:
+for scenario in ["forever", "retail", "ellesmere", "later", "stale", "saved", "pinned", "long"]:
     lua = lupa.LuaRuntime()
     g = lua.globals()
     g.TEST_DIR = here

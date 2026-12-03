@@ -64,9 +64,9 @@ function Macros:Find(entry)
 	return entry.created and IndexByName(entry.name) or nil
 end
 
--- Default name: the spell without its rank.
+-- Default name: the first spell without its rank.
 function Macros.AutoName(entry)
-	local base = entry.help ~= "" and entry.help or entry.harm
+	local base = Macro.First(entry) or ""
 	base = strtrim((base:gsub("%s*%(.-%)%s*$", "")))
 	if base == "" then
 		base = "dMouseOver"

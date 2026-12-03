@@ -23,6 +23,27 @@ function ns:Print(...)
 	print("|cFF33BBFFdMouseOverCasts|r:", ...)
 end
 
+-- Errors in the handlers of the settings go to the chat, each once: with the game's script errors
+-- off (the default) they are silent, and a broken click would just do nothing.
+local reported = {}
+local function Report(err)
+	local message = tostring(err)
+	if not reported[message] then
+		reported[message] = true
+		ns:Print("|cFFFF4444" .. L["error, please report it:"] .. "|r " .. message)
+	end
+	return message
+end
+
+function ns.Guard(handler)
+	return function(...)
+		local count, args = select("#", ...), { ... }
+		xpcall(function()
+			handler(unpack(args, 1, count))
+		end, Report)
+	end
+end
+
 function ns.CopyTable(src)
 	if type(src) ~= "table" then
 		return src
@@ -115,16 +136,34 @@ end
 -- Slash commands and addon compartment
 ------------------------------------------------------------------------
 
+-- The game reads the list of an addon's files when it starts. After an update that adds files
+-- /reload still loads the old list, so the new files are missing until the game is restarted:
+-- then the addon says so and does nothing else. The macros it wrote are regular game macros and
+-- keep working.
+local function Incomplete()
+	if ns.Skin and ns.Page and ns.Ellesmere then
+		return false
+	end
+	ns:Print(L["The addon was updated while the game was running. Restart the game to finish: /reload does not load new files."])
+	return true
+end
+
 local function HandleSlash(msg)
-	local command = strtrim((msg or ""):lower())
+	if Incomplete() then
+		return
+	end
+	local command, argument = strtrim((msg or ""):lower()):match("^(%S*)%s*(.-)$")
 	if command == "" or command == "config" or command == "options" then
 		ns.Options:Open()
 	elseif command == "list" then
 		ns.Macros:PrintAll()
+	elseif command == "style" and ns.Options.STYLE_TITLES[argument] then
+		ns.Options:SetStyle(argument)
 	else
 		ns:Print(L["Commands:"])
 		print("  /dmo - " .. L["open settings"])
 		print("  /dmo list - " .. L["show the macros in chat"])
+		print("  /dmo style ellesmere | flat | blizzard - " .. L["choose the look of the settings"])
 	end
 end
 
@@ -133,7 +172,9 @@ SLASH_DMOUSEOVERCASTS2 = "/dmouseover"
 SlashCmdList.DMOUSEOVERCASTS = HandleSlash
 
 function dMouseOverCasts_OnAddonCompartmentClick()
-	ns.Options:Open()
+	if not Incomplete() then
+		ns.Options:Open()
+	end
 end
 
 function dMouseOverCasts_OnAddonCompartmentEnter(_, menuButtonFrame)
@@ -156,11 +197,16 @@ loader:RegisterEvent("ADDON_LOADED")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function(_, event, name)
 	if event == "ADDON_LOADED" then
-		if name == ADDON then
+		if name == ADDON and ns.Skin and ns.Page and ns.Ellesmere then
 			ns.Profile:Init()
 			ns.Options:Init()
 		end
 	elseif event == "PLAYER_LOGIN" then
+		if Incomplete() then
+			return
+		end
 		ns.Macros:Init()
+		-- Every addon is loaded by now, EllesmereUI included if it is installed.
+		ns.Ellesmere:Init()
 	end
 end)

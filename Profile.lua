@@ -1,5 +1,7 @@
 -- SavedVariables. The list of macros is kept per character:
--- dMouseOverCastsDB = { version, chars = { ["Name-Realm"] = { macros = { entry, ... } } } }
+-- dMouseOverCastsDB = { version, style, chars = { ["Name-Realm"] = { macros = { entry, ... } } } }
+-- style is the look of the settings the player chose ("blizzard", "flat" or "ellesmere"); without
+-- it Options picks one itself.
 
 local _, ns = ...
 
@@ -19,6 +21,9 @@ local function NewEntry()
 		scope = "char", -- "char": character macros, "general": macros of all characters
 		created = false, -- the game macro was created by the addon
 		help = "", -- cast on friends
+		shift = "", -- cast on friends instead while Shift is held
+		ctrl = "", -- the same for Ctrl
+		alt = "", -- the same for Alt
 		harm = "", -- cast on enemies
 		fallback = "target", -- nothing under the mouse: "target" or "none"
 		selfCast = true, -- helpful spell on yourself as the last resort
@@ -117,6 +122,9 @@ function Profile:Init()
 	end
 	db.version = DB_VERSION
 	db.enabled = nil
+	if db.style ~= "blizzard" and db.style ~= "flat" and db.style ~= "ellesmere" then
+		db.style = nil
+	end
 	dMouseOverCastsDB = db
 	ns.db = db
 	self.charKey = CharacterKey()

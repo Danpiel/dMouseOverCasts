@@ -28,7 +28,7 @@ for _, name in ipairs({
 	"SetJustifyH", "SetTextColor", "SetWordWrap", "SetColorTexture", "SetTexCoord", "SetDesaturated",
 	"SetAutoFocus", "HighlightText", "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor", "AddLine",
 	"SetOwner", "SetMultiLine", "SetMaxLetters", "SetFontObject", "SetFrameStrata", "RegisterForDrag",
-	"SetAltArrowKeyMode", "SetClampedToScreen",
+	"SetAltArrowKeyMode", "SetClampedToScreen", "SetScale", "SetMovable", "SetCursorPosition", "SetTextInsets",
 }) do
 	Widget[name] = noop
 end
@@ -39,18 +39,48 @@ function Widget:SetAllPoints(rel) self.__points = { { "ALL", rel } } end
 function Widget:SetSize(w, h) self.__width, self.__height = w, h end
 function Widget:SetWidth(w) self.__width = w end
 function Widget:SetHeight(h) self.__height = h end
+-- Like the game: a frame is on screen while it and all its parents are shown, and OnShow and
+-- OnHide come to every shown frame under the one that changed.
+local function visible(w)
+	while w do
+		if not w.__shown then return false end
+		w = w.__parent
+	end
+	return true
+end
+local function fire(w, script)
+	if w.__scripts[script] then w.__scripts[script](w) end
+	for _, child in ipairs(w.__children) do
+		if child.__shown then fire(child, script) end
+	end
+end
 function Widget:Show()
 	local was = self.__shown
 	self.__shown = true
-	if not was and self.__scripts.OnShow then self.__scripts.OnShow(self) end
+	if not was and visible(self) then fire(self, "OnShow") end
 end
 function Widget:Hide()
-	local was = self.__shown
+	local was = visible(self)
 	self.__shown = false
-	if was and self.__scripts.OnHide then self.__scripts.OnHide(self) end
+	if was then fire(self, "OnHide") end
 end
 function Widget:SetShown(s) if s then self:Show() else self:Hide() end end
 function Widget:IsShown() return self.__shown end
+function Widget:IsVisible() return visible(self) end
+function Widget:GetParent() return self.__parent end
+function Widget:SetParent(parent)
+	local was = visible(self)
+	local old = self.__parent
+	if old then
+		for index, child in ipairs(old.__children) do
+			if child == self then table.remove(old.__children, index) break end
+		end
+	end
+	self.__parent = parent
+	if parent then table.insert(parent.__children, self) end
+	local now = visible(self)
+	if was and not now then fire(self, "OnHide") elseif now and not was then fire(self, "OnShow") end
+end
 function Widget:SetAlpha(a) self.__alpha = a end
 function Widget:GetAlpha() return self.__alpha end
 function Widget:SetScript(n, f) self.__scripts[n] = f end
@@ -69,6 +99,7 @@ end
 function Widget:GetText() return self.__text end
 function Widget:SetTexture(t) self.__texture = t end
 function Widget:GetTexture() return self.__texture end
+function Widget:SetFont() return true end
 function Widget:GetFrameLevel() return self.__level end
 function Widget:SetFrameLevel(l) self.__level = l end
 function Widget:GetName() return self.__name end
@@ -120,6 +151,26 @@ function Widget:ScrollToElementDataIndex(index) self.__scrolledTo = index end
 
 -- User actions
 function M.Click(w, mouse) w.__scripts.OnClick(w, mouse or "LeftButton", false) end
+
+-- A click as the game delivers it: the press (GLOBAL_MOUSE_DOWN; with M.clickClearsFocus the box
+-- with the keyboard loses it, as the current Forever client does; OnMouseDown), then the release
+-- (OnClick), each only while the frame is still shown. The mouse is over the frame and its parents.
+function M.MouseClick(w, mouse)
+	mouse = mouse or "LeftButton"
+	local over, frame = {}, w
+	while frame do
+		over[#over + 1] = frame
+		frame.__mouseOver = true
+		frame = frame.__parent
+	end
+	M.FireEvent("GLOBAL_MOUSE_DOWN", mouse)
+	if M.clickClearsFocus and M.focus and M.focus ~= w then
+		M.focus:ClearFocus()
+	end
+	if w.__scripts.OnMouseDown and visible(w) then w.__scripts.OnMouseDown(w, mouse) end
+	if w.__scripts.OnClick and visible(w) then w.__scripts.OnClick(w, mouse, false) end
+	for _, f in ipairs(over) do f.__mouseOver = nil end
+end
 -- Typing into a box that keeps the keyboard afterwards.
 function M.Input(box, text)
 	box:SetFocus()
@@ -147,6 +198,14 @@ function M.FakeMenuRoot()
 	return root
 end
 
+-- C_Timer.After: the functions wait for M.RunTimers, which stands for the next frames.
+M.timers = {}
+function M.RunTimers()
+	while #M.timers > 0 do
+		table.remove(M.timers, 1)()
+	end
+end
+
 function M.FireEvent(event, ...)
 	for frame in pairs(M.events[event] or {}) do
 		if frame.__scripts.OnEvent then
@@ -162,12 +221,15 @@ end
 M.QUESTION_MARK = 134400
 
 -- Units the macro conditions look at: M.units.mouseover = { friend = true, dead = false }.
--- A unit that is not listed does not exist; the player always does.
+-- A unit that is not listed does not exist; the player always does. M.mods are the modifier keys
+-- that are held: { shift = true }.
 M.units = {}
+M.mods = {}
 
 local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 
--- True if the conditions between [ and ] hold, the way the game reads @unit, help, harm, nodead.
+-- True if the conditions between [ and ] hold, the way the game reads @unit, help, harm, noharm,
+-- dead, nodead and mod:key.
 local function holds(conditions)
 	local name = conditions:match("@(%a+)") or "target"
 	local unit = name == "player" and { friend = true } or M.units[name]
@@ -177,8 +239,14 @@ local function holds(conditions)
 			if not (unit and unit.friend) then return false end
 		elseif condition == "harm" then
 			if not unit or unit.friend then return false end
+		elseif condition == "noharm" then
+			if unit and not unit.friend then return false end
 		elseif condition == "nodead" then
 			if unit and unit.dead then return false end
+		elseif condition == "dead" then
+			if not (unit and unit.dead) then return false end
+		elseif condition:match("^mod:%a+$") then
+			if not M.mods[condition:sub(5)] then return false end
 		elseif condition:sub(1, 1) ~= "@" then
 			error("macro condition not mocked: " .. condition)
 		end
@@ -231,6 +299,11 @@ function M.Install(env)
 		if name then env[name] = w end
 		return w
 	end
+	env.CreateFont = function(name) return newWidget("Font", name) end
+	env.STANDARD_TEXT_FONT = "Fonts\\FRIZQT___CYR.TTF"
+	env.tinsert = table.insert
+	env.UISpecialFrames = {}
+	env.C_Timer = { After = function(_, fn) table.insert(M.timers, fn) end }
 
 	env.GetBuildInfo = function() return "1.60.1", "70205", "Oct 3 2026", M.toc end
 	env.WOW_PROJECT_CAMELOT = 99
@@ -253,8 +326,18 @@ function M.Install(env)
 			return category
 		end,
 		RegisterAddOnCategory = noop,
-		OpenToCategory = function(id) M.openedCategory = id; M.categories[1].panel:Show() end,
+		-- The game puts the page of the category into its options window and shows both.
+		OpenToCategory = function(id)
+			local panel = M.categories[1].panel
+			M.openedCategory = id
+			env.SettingsPanel:Show()
+			if panel:GetParent() ~= env.SettingsPanel then panel:SetParent(env.SettingsPanel) end
+			panel:Show()
+		end,
 	}
+	env.SettingsPanel = newWidget("Frame", "SettingsPanel")
+	env.SettingsPanel.__shown = false
+	env.HideUIPanel = function(frame) frame:Hide() end
 	env.MenuUtil = { CreateContextMenu = function(owner, gen) local root = M.FakeMenuRoot(); gen(owner, root); M.lastMenu = root end }
 	env.CreateScrollBoxListLinearView = function()
 		local view = {}
@@ -286,6 +369,8 @@ function M.Install(env)
 			return best and { spellID = best, name = M.spells[best].name, iconID = 1000 + best } or nil
 		end,
 	}
+	M.loadRequests = {}
+	env.C_Spell.RequestLoadSpellData = function(id) M.loadRequests[id] = (M.loadRequests[id] or 0) + 1 end
 	env.C_Spell.IsSpellHelpful = function(id) return M.spells[id] and M.spells[id].help or false end
 	env.C_Spell.IsSpellHarmful = function(id) return M.spells[id] and M.spells[id].harm or false end
 	env.C_Item = { GetItemNameByID = function(id) return id == 5512 and "Healthstone" or nil end }
@@ -414,6 +499,55 @@ function M.Install(env)
 	end
 	env.PickupMacro = function(index) M.cursor = { "macro", index } end
 	return env
+end
+
+-- EllesmereUI as far as its plugin API goes: a panel that shows the page of a registered plugin.
+-- Like the real one it builds a page once and tells the plugin when the page is shown again, and
+-- it does not open in combat.
+function M.InstallEllesmere(env)
+	local eui = { plugins = {}, built = {} }
+	local panel = newWidget("Frame", "EllesmereUIPanel", env.UIParent)
+	panel.__shown = false
+	local content = newWidget("Frame", nil, panel)
+	function eui.RegisterPlugin(id, spec)
+		assert(type(spec.label) == "string" and #spec.modules >= 1, "bad plugin spec")
+		for _, module in ipairs(spec.modules) do
+			assert(type(module.key) == "string" and type(module.title) == "string" and #module.pages >= 1
+				and type(module.buildPage) == "function", "bad module spec")
+			for _, page in ipairs(module.pages) do
+				assert(not page:find("|", 1, true), "page names are plain text")
+			end
+		end
+		if eui.plugins[id] then return false end
+		eui.plugins[id] = spec
+		M.euiRegistered = (M.euiRegistered or 0) + 1
+		return true
+	end
+	function eui.OpenPlugin(id, moduleKey, pageName)
+		local spec = eui.plugins[id]
+		local module
+		for _, candidate in ipairs(spec and spec.modules or {}) do
+			if moduleKey == nil or candidate.key == moduleKey then module = module or candidate end
+		end
+		if not module or M.inCombat then return false end
+		pageName = pageName or module.pages[1]
+		panel:Show()
+		if not eui.built[pageName] then
+			eui.built[pageName] = true
+			M.euiHeight = module.buildPage(pageName, content, -10)
+		elseif module.onPageCacheRestore then
+			module.onPageCacheRestore(pageName)
+		end
+		return true
+	end
+	function eui.IsSearchPrebuild() return M.euiPrebuild or false end
+	function eui.GetAccentColor() return 0.1, 0.9, 0.5 end
+	function eui.GetFontPath() return "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.ttf" end
+	function eui:Hide() panel:Hide() end
+	function eui:IsShown() return panel:IsShown() end
+	env.EllesmereUI = eui
+	M.eui, M.euiPanel = eui, panel
+	return eui
 end
 
 -- The game macro with this name as it is stored: { name, icon, body, scope } or nil.
