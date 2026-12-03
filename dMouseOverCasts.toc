@@ -3,7 +3,7 @@
 ## Notes: Builds mouseover macros for you: pick a helpful spell for friends and a harmful one for enemies, then drag the macro to your action bar.
 ## Notes-ruRU: Собирает макросы по маусоверу: выберите помогающее заклинание для союзников и атакующее для врагов и перетащите готовый макрос на панель.
 ## Author: Danpiel
-## Version: 2.1.0
+## Version: 2.1.1
 ## Category: Combat
 ## IconTexture: Interface\Icons\Spell_Holy_FlashHeal
 ## SavedVariables: dMouseOverCastsDB

@@ -1,7 +1,8 @@
 -- SavedVariables. The list of macros is kept per character:
--- dMouseOverCastsDB = { version, style, chars = { ["Name-Realm"] = { macros = { entry, ... } } } }
+-- dMouseOverCastsDB = { version, style, warned, chars = { ["Name-Realm"] = { macros = { entry, ... } } } }
 -- style is the look of the settings the player chose ("blizzard", "flat" or "ellesmere"); without
--- it Options picks one itself.
+-- it Options picks one itself. warned lists the key combinations the player was told about (see
+-- Macros:CheckKeys).
 
 local _, ns = ...
 
@@ -124,6 +125,9 @@ function Profile:Init()
 	db.enabled = nil
 	if db.style ~= "blizzard" and db.style ~= "flat" and db.style ~= "ellesmere" then
 		db.style = nil
+	end
+	if type(db.warned) ~= "table" then
+		db.warned = {}
 	end
 	dMouseOverCastsDB = db
 	ns.db = db

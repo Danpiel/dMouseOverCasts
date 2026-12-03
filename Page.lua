@@ -691,7 +691,7 @@ function Page:BuildSpellRow(parent, spec, y)
 	local field, suggest = spec.field, self.suggest
 	local row = { field = field, kind = spec.kind }
 	local tip = spec.tip or string.format(L["Helpful spell while %s is held"], spec.key)
-	local hint = spec.key and string.format(L["Cast instead of the one above: another spell or another rank. %s with the key of the macro must not be bound to anything else."], spec.key)
+	local hint = spec.key and string.format(L["Cast instead of the one above: another spell or another rank. %s with the key of the macro must not be bound to anything else: the addon tells you when it is."], spec.key)
 	if spec.field == "alt" then
 		hint = hint .. " " .. L["Alt is also the game's self-cast key by default: with it held, a cast without a unit may go to you."]
 	end
@@ -962,6 +962,29 @@ function Page:BuildEditor(panel)
 	self.macroNote = self:Small(editor, "")
 	self.macroNote:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -6)
 	self.macroNote:SetPoint("RIGHT", editor, "RIGHT", 0, 0)
+
+	-- The keys of the macro that run something else with Shift, Ctrl or Alt held (see "Keys" in
+	-- Macros.lua): what they are, and a button that frees them. Shown only when there are any.
+	self.keysButton = self:Button(editor, L["Free the keys"], 130, function()
+		local entry = Selected()
+		local conflicts = entry and Macros:KeyConflicts(entry) or {}
+		if #conflicts == 0 then
+			return
+		end
+		Confirm(string.format(L["Unbind %s? With the key of the macro they will then reach the macro. You can bind them again in the game's key bindings."],
+			Macros.KeyList(conflicts)), function()
+			local freed = Macros:FreeKeys(entry)
+			if freed and #freed > 0 then
+				ns:Print(string.format(L["Freed: %s."], table.concat(freed, ", ")))
+			end
+			ns.Options:Refresh()
+		end)
+	end)
+	self.keysButton:SetSize(130, 20)
+	self.keysButton:SetPoint("TOPRIGHT", holder, "BOTTOMRIGHT", 0, -3)
+	self.keysNote = self:Small(editor, "")
+	self.keysNote:SetPoint("TOPLEFT", self.macroNote, "BOTTOMLEFT", 0, -9)
+	self.keysNote:SetPoint("RIGHT", editor, "RIGHT", 0, 0)
 end
 
 ------------------------------------------------------------------------
@@ -1066,4 +1089,13 @@ function Page:RefreshEditor(entry, book)
 		note = note .. "   " .. RED .. L["Too long: a game macro holds 255 bytes. Take out a spell or a fallback, or shorten the macro by hand."] .. "|r"
 	end
 	self.macroNote:SetText(note)
+
+	-- A macro that is too long is not the one on the bar, and its note needs the room.
+	local conflicts = status ~= "toolong" and Macros:KeyConflicts(entry) or {}
+	self.keysButton:SetShown(#conflicts > 0)
+	self.keysNote:SetShown(#conflicts > 0)
+	if #conflicts > 0 then
+		self.keysNote:SetText(RED .. string.format(L["Taken: %s."], Macros.KeyList(conflicts, 2)) .. " "
+			.. L["The game runs that instead of the macro."] .. "|r")
+	end
 end

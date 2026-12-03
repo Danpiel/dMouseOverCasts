@@ -498,6 +498,61 @@ function M.Install(env)
 		M.FireEvent("UPDATE_MACROS")
 	end
 	env.PickupMacro = function(index) M.cursor = { "macro", index } end
+
+	-- Action bars and key bindings. M.actions[slot] is the macro in an action slot (M.Place puts
+	-- one there: the slot follows the macro when it is renamed, like in the game), M.bindings[key]
+	-- the command a key is bound to ("CTRL-5" -> "BONUSACTIONBUTTON5"). M.overrides[key] is the
+	-- button a bar addon put on a key: the game then presses that.
+	M.actions, M.bindings, M.overrides = {}, {}, {}
+	M.bindingNames = { BONUSACTIONBUTTON5 = "Pet Button 5", ACTIONPAGE5 = "Action Page 5", SHAPESHIFTBUTTON1 = "Stance 1" }
+	env.GetActionInfo = function(slot) if M.actions[slot] then return "macro", 1 end end
+	env.GetActionText = function(slot) return M.actions[slot] and M.actions[slot].name end
+	env.GetBindingKey = function(command)
+		local keys = {}
+		for key, bound in pairs(M.bindings) do
+			if bound == command then keys[#keys + 1] = key end
+		end
+		table.sort(keys)
+		return unpack(keys)
+	end
+	env.GetBindingAction = function(key) return M.bindings[key] or "" end
+	-- Like the game: the binding of the whole combination, else of the combination with modifiers
+	-- left out, the most of them kept first.
+	env.GetBindingByKey = function(key)
+		local mods = {}
+		while true do
+			local mod, rest = key:match("^(%u+)%-(.+)$")
+			if not (mod and (mod == "ALT" or mod == "CTRL" or mod == "SHIFT")) then break end
+			mods[#mods + 1], key = mod, rest
+		end
+		local best, bestCount
+		for mask = 0, 2 ^ #mods - 1 do
+			local parts, count = {}, 0
+			for index, mod in ipairs(mods) do
+				if math.floor(mask / 2 ^ (index - 1)) % 2 == 1 then
+					parts[#parts + 1] = mod
+					count = count + 1
+				end
+			end
+			parts[#parts + 1] = key
+			local candidate = table.concat(parts, "-")
+			local bound = M.overrides[candidate] or M.bindings[candidate]
+			if bound and (not bestCount or count > bestCount) then
+				best, bestCount = bound, count
+			end
+		end
+		return best or ""
+	end
+	env.SetBinding = function(key, command)
+		blocked("SetBinding")
+		M.bindings[key] = command
+		M.FireEvent("UPDATE_BINDINGS")
+		return true
+	end
+	env.GetCurrentBindingSet = function() return 2 end
+	env.SaveBindings = function(which) M.savedBindings = which end
+	env.GetBindingText = function(key) return key == "BUTTON4" and "Mouse Button 4" or key end
+	env.GetBindingName = function(action) return M.bindingNames[action] or action end
 	return env
 end
 
@@ -548,6 +603,19 @@ function M.InstallEllesmere(env)
 	env.EllesmereUI = eui
 	M.eui, M.euiPanel = eui, panel
 	return eui
+end
+
+-- Puts the game macro with this name into action slots.
+function M.Place(name, ...)
+	for _, list in pairs(M.macros) do
+		for _, m in ipairs(list) do
+			if m.name == name then
+				for _, slot in ipairs({ ... }) do M.actions[slot] = m end
+				return
+			end
+		end
+	end
+	error("no macro named " .. name)
 end
 
 -- The game macro with this name as it is stored: { name, icon, body, scope } or nil.

@@ -90,12 +90,13 @@ if SCENARIO == "pinned" then
 end
 
 local passed, failed = 0, 0
+local report = print -- the runner's: some tests catch what the addon prints
 local function check(cond, label)
 	if cond then
 		passed = passed + 1
 	else
 		failed = failed + 1
-		print("FAIL [" .. SCENARIO .. "] " .. label)
+		report("FAIL [" .. SCENARIO .. "] " .. label)
 	end
 end
 
@@ -956,6 +957,7 @@ if HAS_RANKS then
 	check(e2.ctrl == "Renew" and not page.rows.ctrl.rank:IsShown() and M.loadRequests[139] == 1 and ns.Spellbook.waiting, "a rank without its text is asked for")
 	Options:Refresh()
 	check(M.loadRequests[139] == 1, "once")
+	M.RunTimers() -- the check of the keys that follows every change of a macro
 	M.spells[139].rank = "Rank 1"
 	M.FireEvent("SPELL_DATA_LOAD_RESULT", 139, true)
 	M.FireEvent("SPELL_TEXT_UPDATE", 139)
@@ -982,6 +984,110 @@ M.Click(page.customCheck)
 check(not page.rows.shift.browse:IsEnabled() and not page.rows.alt.box:IsEnabled() and not page.targetCheck:IsEnabled(), "no variants for a hand-written macro")
 page.customCheck:SetChecked(false)
 M.Click(page.customCheck)
+
+-- Keys taken by other actions --------------------------------------------------------
+local asked = Macro.Mods("#showtooltip\n/cast [mod:ctrl,@mouseover,help,nodead]A;[@mouseover,nodead]B")
+check(asked.ctrl and not asked.shift and not asked.alt, "the macro asks about Ctrl only")
+asked = Macro.Mods("/cast [nomodifier:Shift/ALT] A; [@mouseover, mod:lctrl] B")
+check(asked.shift and asked.alt and asked.ctrl, "long names, lists and one-sided keys count")
+asked = Macro.Mods("/cast [nomod] A; B")
+check(asked.shift and asked.ctrl and asked.alt, "a bare [nomod] asks about every key")
+check(not next(Macro.Mods("/cast [@mouseover,help,nodead]A;[harm,nodead]B")) and not next(Macro.Mods(nil)), "a macro without keys asks about none")
+
+M.RunTimers()
+local said = {}
+realPrint = print
+print = function(...) said[#said + 1] = table.concat({ ... }, " ") end
+-- The macro sits on the button of the key 5, and the game has Ctrl+5 and Shift+5 for itself.
+M.Place(e2.name, 8)
+M.bindings = { ["5"] = "ACTIONBUTTON8", ["CTRL-5"] = "BONUSACTIONBUTTON5", ["SHIFT-5"] = "ACTIONPAGE5" }
+M.FireEvent("ACTIONBAR_SLOT_CHANGED", 8)
+M.RunTimers()
+check(#said == 0 and #Macros:KeyConflicts(e2) == 0 and not page.keysButton:IsShown() and not page.keysNote:IsShown(),
+	"a macro without a spell for a key: its combinations are nobody's business")
+M.Type(page.rows.help.box, "Flash Heal")
+M.Type(page.rows.ctrl.box, "Lesser Heal")
+check(page.keysButton:IsShown() and page.keysNote:IsShown() and page.keysNote:GetText():find("Ctrl+5", 1, true)
+	and page.keysNote:GetText():find("Pet Button 5", 1, true) and not page.keysNote:GetText():find("Shift+5", 1, true),
+	"a spell for Ctrl: the page says Ctrl+5 is taken, and by what")
+M.RunTimers()
+M.FireEvent("ACTIONBAR_SLOT_CHANGED", 8)
+M.FireEvent("UPDATE_BINDINGS")
+M.RunTimers()
+check(#said == 1 and said[1]:find(e2.name, 1, true) and said[1]:find("Ctrl+5", 1, true) and said[1]:find("Pet Button 5", 1, true),
+	"and the chat says it once")
+M.Type(page.rows.shift.box, "Lesser Heal")
+M.RunTimers()
+check(#said == 2 and said[2]:find("Shift+5", 1, true) and #Macros:KeyConflicts(e2) == 2, "a spell for Shift: its combination is checked too")
+local listFrom = #said + 1
+SlashCmdList.DMOUSEOVERCASTS("list")
+local listed = table.concat(said, " ", listFrom)
+check(listed:find("Shift+5", 1, true) and listed:find("Ctrl+5", 1, true), "/dmo list shows the taken combinations")
+M.inCombat = true
+M.FireEvent("UPDATE_BINDINGS")
+M.RunTimers()
+M.Click(page.keysButton)
+check(M.lastPopup.text:find("Ctrl+5", 1, true) and M.lastPopup.text:find("Action Page 5", 1, true), "the button asks before it changes bindings")
+M.lastPopup.data()
+check(M.bindings["CTRL-5"] == "BONUSACTIONBUTTON5" and M.savedBindings == nil and said[#said]:find(SCENARIO == "retail" and "combat" or "бою", 1, true),
+	"and changes none in combat")
+M.inCombat = false
+M.lastPopup.data()
+M.RunTimers()
+check(M.bindings["CTRL-5"] == nil and M.bindings["SHIFT-5"] == nil and M.bindings["5"] == "ACTIONBUTTON8" and M.savedBindings == 2,
+	"out of combat the combinations are unbound and the bindings saved")
+check(said[#said]:find("Ctrl+5, Shift+5", 1, true) or said[#said]:find("Shift+5, Ctrl+5", 1, true), "the chat lists what was freed")
+check(#Macros:KeyConflicts(e2) == 0 and not page.keysButton:IsShown() and not page.keysNote:IsShown() and next(dMouseOverCastsDB.warned) == nil,
+	"nothing is taken any more, and the report is forgotten")
+
+-- A bar addon presses its own button from the key: the plain key and the combination still agree.
+M.overrides = { ["5"] = "CLICK Bar8:LeftButton" }
+check(#Macros:KeyConflicts(e2) == 0, "a key of a bar addon is not a conflict by itself")
+M.bindings["CTRL-5"] = "BONUSACTIONBUTTON5"
+local taken = Macros:KeyConflicts(e2)
+check(#taken == 1 and taken[1].key == "CTRL-5" and taken[1].bound and taken[1].command == "ACTIONBUTTON8", "but a combination bound to something else is")
+M.overrides = {}
+
+-- The bar of a form, a mouse button and a key with a modifier of its own.
+M.actions = {}
+M.Place(e2.name, 100, 61)
+M.bindings = {
+	["BUTTON4"] = "ACTIONBUTTON4", ["CTRL-BUTTON4"] = "SHAPESHIFTBUTTON1",
+	["ALT-1"] = "MULTIACTIONBAR1BUTTON1", ["CTRL-1"] = "BONUSACTIONBUTTON5",
+}
+taken = Macros:KeyConflicts(e2)
+check(#taken == 1 and taken[1].label == "Ctrl+Mouse Button 4" and taken[1].name == "Stance 1" and taken[1].command == "ACTIONBUTTON4",
+	"slots of a form belong to the main bar; a mouse button is named; Alt+Ctrl+1 falls back to Alt+1")
+-- A game that drops Alt first gets to Ctrl+1 from Alt+Ctrl+1: that binding is not the macro's to
+-- take, so the whole combination is given to the button instead.
+local realByKey = GetBindingByKey
+GetBindingByKey = function(key)
+	if key == "ALT-CTRL-1" and not M.bindings[key] then
+		return M.bindings["CTRL-1"]
+	end
+	return realByKey(key)
+end
+taken = Macros:KeyConflicts(e2)
+check(#taken == 2 and taken[1].key == "ALT-CTRL-1" and not taken[1].bound and taken[1].command == "MULTIACTIONBAR1BUTTON1"
+	and taken[2].key == "CTRL-BUTTON4" and taken[2].bound, "a conflict the game reaches by leaving a modifier out")
+Macros:FreeKeys(e2)
+check(M.bindings["ALT-CTRL-1"] == "MULTIACTIONBAR1BUTTON1" and M.bindings["CTRL-1"] == "BONUSACTIONBUTTON5" and M.bindings["CTRL-BUTTON4"] == nil
+	and #Macros:KeyConflicts(e2) == 0, "is solved by binding the combination to the macro's button")
+GetBindingByKey = realByKey
+local realInfo = GetActionInfo
+GetBindingByKey, GetActionInfo = nil, nil
+M.bindings["CTRL-BUTTON4"] = "SHAPESHIFTBUTTON1"
+check(#Macros:KeyConflicts(e2) == 0 and #Macros:Commands(e2) == 0, "a client without these functions: no conflicts, no error")
+GetBindingByKey, GetActionInfo = realByKey, realInfo
+M.actions, M.bindings, M.savedBindings = {}, {}, nil
+M.RunTimers()
+print = realPrint
+M.Click(page.rows.shift.icon, "RightButton")
+M.Click(page.rows.ctrl.icon, "RightButton")
+M.Click(page.rows.help.icon, "RightButton")
+M.RunTimers()
+check(e2.help == "" and e2.ctrl == "" and M.Macro(e2.name).body == "#showtooltip\n/cast [@mouseover,harm,nodead][harm,nodead]Mind Blast" and next(dMouseOverCastsDB.warned) == nil,
+	"the macro of the tests is as it was")
 
 -- Looks ---------------------------------------------------------------------------
 local function look()

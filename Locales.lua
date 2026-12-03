@@ -19,11 +19,14 @@ end
 local R = {
 	HELP = "Выберите помогающее заклинание для союзников и атакующее для врагов, можно только одно из них — аддон создаст обычный макрос. "
 		.. "Перетащите его иконку на панель команд. Цель — тот, кто под мышкой, в том числе на рамках юнитов.",
+	["%s (\"%s\")"] = "%s («%s»)",
+	["%s: %s runs \"%s\" instead of the macro, so the spell for that key is not cast. The addon's settings (/dmo) can free it."] =
+		"%s: сочетание %s выполняет «%s», а не макрос, поэтому заклинание для этой клавиши не колдуется. Освободить его можно в настройках аддона (/dmo).",
 	["(not installed)"] = "(не установлен)",
 	["Alt is also the game's self-cast key by default: with it held, a cast without a unit may go to you."] =
 		"Alt в игре по умолчанию ещё и клавиша применения на себя: с ним заклинание без цели может уйти на вас.",
-	["Cast instead of the one above: another spell or another rank. %s with the key of the macro must not be bound to anything else."] =
-		"Колдуется вместо заклинания выше: другое заклинание или другой ранг. Сочетание %s с клавишей макроса не должно быть занято другим действием.",
+	["Cast instead of the one above: another spell or another rank. %s with the key of the macro must not be bound to anything else: the addon tells you when it is."] =
+		"Колдуется вместо заклинания выше: другое заклинание или другой ранг. Сочетание %s с клавишей макроса не должно быть занято другим действием: если занято, аддон об этом скажет.",
 	["Changes made in combat are written after combat."] = "Изменения, сделанные в бою, запишутся после боя.",
 	["Click: settings"] = "Клик: настройки",
 	["Commands:"] = "Команды:",
@@ -37,10 +40,13 @@ local R = {
 	["EllesmereUI is not installed."] = "EllesmereUI не установлен.",
 	["Enemy"] = "Враг",
 	["Flat"] = "Плоский",
+	["Free the keys"] = "Освободить",
+	["Freed: %s."] = "Освобождено: %s.",
 	["Friend"] = "Союзник",
 	["Harmful spell: enemy under the mouse"] = "Атакующее заклинание — враг под мышкой",
 	["Helpful spell while %s is held"] = "Помогающее заклинание при зажатом %s",
 	["Helpful spell: friend under the mouse"] = "Помогающее заклинание — союзник под мышкой",
+	["Key bindings cannot be changed in combat."] = "В бою назначения клавиш менять нельзя.",
 	["Macro name"] = "Название макроса",
 	["Macros"] = "Макросы",
 	["Macros cannot be changed in combat."] = "В бою макросы менять нельзя.",
@@ -61,14 +67,18 @@ local R = {
 	["Show them here"] = "Показывать здесь",
 	["Skip dead units (turn off for resurrection)"] = "Пропускать мёртвых (выключите для воскрешения)",
 	["Stored in"] = "Где хранить",
+	["Taken: %s."] = "Занято: %s.",
 	["The addon was updated while the game was running. Restart the game to finish: /reload does not load new files."] =
 		"Аддон обновился, пока игра была запущена. Перезапустите игру: /reload не загружает новые файлы.",
+	["The game runs that instead of the macro."] = "Игра выполняет это вместо макроса.",
 	["The highest one follows you as you learn new ranks; a rank chosen here stays."] =
 		"Высший меняется сам, когда вы учите новые ранги; выбранный здесь ранг остаётся.",
 	["The settings have the %s look and open in a place of their own: /dmo."] = "Настройки в стиле «%s» открываются в своём окне: /dmo.",
 	["There is already a macro named %s."] = "Макрос с названием %s уже есть.",
 	["Too long: a game macro holds 255 bytes. Take out a spell or a fallback, or shorten the macro by hand."] =
 		"Слишком длинный: в макрос игры входит 255 байт. Уберите заклинание или запасной вариант либо сократите макрос вручную.",
+	["Unbind %s? With the key of the macro they will then reach the macro. You can bind them again in the game's key bindings."] =
+		"Снять назначения %s? Тогда вместе с клавишей макроса эти сочетания будут нажимать макрос. Вернуть их можно в назначении клавиш игры.",
 	["Unknown spell: %s"] = "Неизвестное заклинание: %s",
 	["character macros"] = "макросы персонажа",
 	["choose the look of the settings"] = "выбрать стиль настроек",

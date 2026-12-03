@@ -183,6 +183,21 @@ function Macro.Build(entry)
 	return PREFIX .. text
 end
 
+-- The keys a macro text asks about, a hand-written one too: { ctrl = true } for [mod:ctrl]. A bare
+-- [mod] or [nomod] asks about all of them.
+function Macro.Mods(text)
+	local mods = {}
+	for list in (text or ""):gmatch("[%[,]%s*n?o?mod%a*:?([%a/]*)") do
+		list = list:lower()
+		for _, mod in ipairs(Macro.MODS) do
+			if list == "" or list:find(mod, 1, true) then
+				mods[mod] = true
+			end
+		end
+	end
+	return mods
+end
+
 -- nil if the text fits in a game macro, otherwise the reason.
 function Macro.Problem(text)
 	if not text then

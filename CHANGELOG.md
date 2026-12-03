@@ -1,5 +1,11 @@
 # dMouseOverCasts changelog
 
+## 2.1.1
+
+- **A spell for Shift, Ctrl or Alt that is not cast.** The game looks for a binding of the whole combination before the plain key, and many are taken out of the box: Ctrl+1…0 are pet buttons, Shift+1…6 action bar pages, Ctrl+F1…F10 stances and forms. With the macro on such a key the combination never reaches it. The addon now checks the keys of the bar buttons its macros are on: it says in chat once which combination runs what, shows it in red under the macro text and in `/dmo list`, and the new button **Free the keys** unbinds it after a confirmation (out of combat). You can bind it again in the game's key bindings.
+
+No new files: `/reload` after updating is enough.
+
 ## 2.1.0
 
 **Builder**
