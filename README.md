@@ -11,6 +11,8 @@
 
 ## Установка
 
+Готовые архивы: [релизы на GitHub](https://github.com/Danpiel/dMouseOverCasts/releases) и [CurseForge](https://www.curseforge.com/wow/addons/dmouseovercasts).
+
 Папка аддона должна называться **`dMouseOverCasts`**: `World of Warcraft\_forever_\Interface\AddOns\dMouseOverCasts\dMouseOverCasts.toc` (для retail — `_retail_`; Forever из клиента Battle.net ставится в `_classic_beta_`). `README.md` и `tests` в игре не нужны, но и не мешают.
 
 Если версия обновилась, пока игра запущена, перезапустите игру целиком: список файлов аддона игра читает при запуске, и `/reload` новые файлы не загрузит. Аддон в таком случае пишет об этом в чат и ничего не делает; уже созданные макросы продолжают работать.
@@ -108,3 +110,12 @@
 python -m pip install lupa
 python tests/run.py .
 ```
+
+## Релиз
+
+Релиз собирает GitHub Actions (`.github/workflows/release.yml`) по тегу версии:
+
+1. Поднимите `## Version` в `dMouseOverCasts.toc` и добавьте раздел `## <версия>` в `CHANGELOG.md` — он станет описанием релиза.
+2. Закоммитьте, поставьте тег `v<версия>` и отправьте его: `git tag v2.1.0 && git push origin master v2.1.0`.
+
+Workflow сверяет тег с версией в `.toc`, запускает тесты, собирает `dMouseOverCasts-<версия>.zip` упаковщиком BigWigs (настройки в `.pkgmeta`, папка `tests` в архив не попадает), публикует релиз на GitHub с архивом и `release.json` и загружает файл на CurseForge. Для CurseForge нужны ID проекта в `## X-Curse-Project-ID` и API-токен автора в секрете репозитория `CF_API_KEY` (`gh secret set CF_API_KEY --repo Danpiel/dMouseOverCasts`); без них workflow предупредит и выпустит релиз только на GitHub.

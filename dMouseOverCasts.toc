@@ -8,6 +8,7 @@
 ## IconTexture: Interface\Icons\Spell_Holy_FlashHeal
 ## SavedVariables: dMouseOverCastsDB
 ## OptionalDeps: EllesmereUI
+## X-Curse-Project-ID: 1848802
 ## AddonCompartmentFunc: dMouseOverCasts_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: dMouseOverCasts_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: dMouseOverCasts_OnAddonCompartmentLeave
