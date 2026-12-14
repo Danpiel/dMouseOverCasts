@@ -123,3 +123,7 @@ python tests/run.py .
 2. Закоммитьте, поставьте тег `v<версия>` и отправьте его: `git tag v2.1.0 && git push origin master v2.1.0`.
 
 Workflow сверяет тег с версией в `.toc`, запускает тесты, собирает `dMouseOverCasts-<версия>.zip` упаковщиком BigWigs (настройки в `.pkgmeta`, папка `tests` в архив не попадает), публикует релиз на GitHub с архивом и `release.json` и загружает файл на CurseForge. Для CurseForge нужны ID проекта в `## X-Curse-Project-ID` и API-токен автора в секрете репозитория `CF_API_KEY` (`gh secret set CF_API_KEY --repo Danpiel/dMouseOverCasts`); без них workflow предупредит и выпустит релиз только на GitHub.
+
+## Лицензия
+
+MIT, см. [LICENSE](LICENSE).
