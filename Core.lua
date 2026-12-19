@@ -163,7 +163,7 @@ local function HandleSlash(msg)
 		ns:Print(L["Commands:"])
 		print("  /dmo - " .. L["open settings"])
 		print("  /dmo list - " .. L["show the macros in chat"])
-		print("  /dmo style ellesmere | flat | blizzard - " .. L["choose the look of the settings"])
+		print("  /dmo style ellesmere | flat - " .. L["choose the look of the settings"])
 	end
 end
 

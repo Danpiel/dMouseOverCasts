@@ -1,5 +1,15 @@
 # dMouseOverCasts changelog
 
+## 2.2.0
+
+- **Settings in the shared settings window.** `/dmo` opens dMouseOverCasts'
+  page in the settings window Danpiel's addons share (`/daddons`), in EllesmereUI's colours, square
+  switches and all. It is the default look; EllesmereUI's panel is used only if you pick it with
+  `/dmo style ellesmere` (`/dmo style flat` goes back). In combat, where neither opens, `/dmo` shows
+  the addon's own window. The page in the game's AddOns settings and the "Blizzard" look are gone.
+
+The `.toc` lists a new file, `LibDanpielUI.lua`: restart the game after updating, `/reload` is not enough.
+
 ## 2.1.1
 
 - **A spell for Shift, Ctrl or Alt that is not cast.** The game looks for a binding of the whole combination before the plain key, and many are taken out of the box: Ctrl+1…0 are pet buttons, Shift+1…6 action bar pages, Ctrl+F1…F10 stances and forms. With the macro on such a key the combination never reaches it. The addon now checks the keys of the bar buttons its macros are on: it says in chat once which combination runs what, shows it in red under the macro text and in `/dmo list`, and the new button **Free the keys** unbinds it after a confirmation (out of combat). You can bind it again in the game's key bindings.

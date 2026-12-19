@@ -12,8 +12,12 @@ if SCENARIO == "ellesmere" or SCENARIO == "later" then
 end
 
 if SCENARIO == "later" then
-	-- EllesmereUI is installed, but the player chose the flat look.
+	-- EllesmereUI is installed, but the player chose the flat look (the shared window).
 	dMouseOverCastsDB = { version = 4, style = "flat", chars = {} }
+end
+if SCENARIO == "ellesmere" then
+	-- The player chose EllesmereUI's look (without a choice: the shared window).
+	dMouseOverCastsDB = { version = 4, style = "ellesmere", chars = {} }
 end
 
 if SCENARIO == "saved" then
@@ -132,10 +136,10 @@ for line in io.lines(ADDON_DIR .. "/dMouseOverCasts.toc") do
 		files[#files + 1] = line:gsub("%s+$", "")
 	end
 end
-check(#files == 10, "toc lists 10 lua files")
+check(#files == 11, "toc lists 11 lua files")
 -- The game reads the file list when it starts: after an update with the game running /reload
 -- loads the new files of the old list only, the files the new version added are missing.
-local ADDED = { ["Skin.lua"] = true, ["Page.lua"] = true, ["Ellesmere.lua"] = true }
+local ADDED = { ["LibDanpielUI.lua"] = true, ["Skin.lua"] = true, ["Page.lua"] = true, ["Ellesmere.lua"] = true }
 for _, file in ipairs(files) do
 	if not (SCENARIO == "stale" and ADDED[file]) then
 		local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
@@ -461,22 +465,31 @@ if SCENARIO == "stale" then
 end
 M.FireEvent("ADDON_LOADED", "dMouseOverCasts")
 M.FireEvent("PLAYER_LOGIN")
+-- The settings window Danpiel's addons share (/daddons), at this addon's page.
+local function Shared()
+	local ui = ns.DanpielUI
+	return ui.frame and ui.frame:IsShown() and ui.active == "dMouseOverCasts" or false
+end
+local function SharedHost()
+	local ui = ns.DanpielUI
+	return ui.frame and ui.frame.hosts.dMouseOverCasts
+end
 check(ns.isForever == (SCENARIO ~= "retail"), "game detection")
 check(dMouseOverCastsDB.version == 4 and dMouseOverCastsDB.chars["Danpiel-Forever"], "character profile created")
-check(#M.categories == 1 and M.categories[1].name == "dMouseOverCasts", "own page in Options > AddOns")
+check(#M.categories == 0 and ns.DanpielUI.actions["dMouseOverCasts"], "shared settings only")
 check(M.euiRegistered == (SCENARIO == "ellesmere" and 1 or nil), "a section in EllesmereUI's panel only in the EllesmereUI look")
 local Ellesmere = ns.Ellesmere
 
 if SCENARIO == "later" then
 	check(dMouseOverCastsDB.style == "flat" and Options:Style() == "flat", "the chosen look is kept")
 	SlashCmdList.DMOUSEOVERCASTS("")
-	check(dMouseOverCastsOptionsFrame:IsShown() and not M.euiPanel:IsShown(), "flat look with EllesmereUI installed: the addon's window")
+	check(Shared() and not M.euiPanel:IsShown(), "flat look with EllesmereUI installed: the shared window")
 	local entries = Options:StyleEntries()
 	check(entries[1].value == "ellesmere" and not entries[1].disabled, "EllesmereUI can be chosen")
 	SlashCmdList.DMOUSEOVERCASTS("style ellesmere")
-	check(dMouseOverCastsOptionsFrame:IsShown(), "the settings move on the next frame")
+	check(Shared(), "the settings move on the next frame")
 	M.RunTimers()
-	check(dMouseOverCastsDB.style == "ellesmere" and M.euiRegistered == 1 and M.euiPanel:IsShown() and not dMouseOverCastsOptionsFrame:IsShown()
+	check(dMouseOverCastsDB.style == "ellesmere" and M.euiRegistered == 1 and M.euiPanel:IsShown() and not Shared()
 		and Options.pages.flat.frame:GetParent() == Ellesmere.host and Options.pages.flat.frame:IsVisible(),
 		"EllesmereUI chosen later: the section is added then and the page moves into it")
 	return print(string.format("RESULT %s passed=%d failed=%d", SCENARIO, passed, failed))
@@ -564,8 +577,7 @@ M.macros.char[1] = { name = "Flash Heal", icon = 1, body = "/cast Flash Heal" }
 M.macros.general[1] = { name = "Mount", icon = 2, body = "/cast Swift Horse" }
 
 -- Settings page --------------------------------------------------------------
--- Where the settings open: EllesmereUI's panel with EllesmereUI, else the addon's own window. The
--- retail run goes on in the game's options, with the stock look.
+-- Where the settings open: EllesmereUI's panel where its look was chosen, else the shared window.
 local page
 SlashCmdList.DMOUSEOVERCASTS("")
 if SCENARIO == "ellesmere" then
@@ -574,20 +586,21 @@ if SCENARIO == "ellesmere" then
 	check(page and page.flat and page.frame:GetParent() == Ellesmere.host and page.frame:IsVisible(), "the page is in EllesmereUI's tab")
 	check(M.euiHeight == ns.Page.HEIGHT * 1.25 + 10 + 12, "the tab is as high as the enlarged page")
 else
-	check(Options:Style() == "flat" and dMouseOverCastsOptionsFrame:IsShown() and M.openedCategory == nil, "/dmo opens the addon's window")
+	check(Options:Style() == "flat" and Shared() and not dMouseOverCastsOptionsFrame and M.openedCategory == nil, "/dmo opens the shared window")
 	page = Options.pages.flat
-	check(page and page.flat and page.frame:GetParent() == dMouseOverCastsOptionsFrame and page.frame:IsVisible(), "the page is in the window")
-	check(UISpecialFrames[1] == "dMouseOverCastsOptionsFrame", "Escape closes the window")
-	if SCENARIO == "retail" then
-		SlashCmdList.DMOUSEOVERCASTS("style blizzard")
-		M.RunTimers()
-		check(dMouseOverCastsDB.style == "blizzard" and not dMouseOverCastsOptionsFrame:IsShown() and M.openedCategory == 77 and SettingsPanel:IsShown(),
-			"/dmo style blizzard: the game's options")
-		page = Options.pages.stock
-		check(page and not page.flat and page.frame:IsVisible() and not Options.launcher:IsShown(), "the page is in the game's options, stock look")
-	end
+	check(page and page.flat and page.frame:GetParent() == SharedHost() and page.frame:IsVisible(), "the page is in the shared window")
+	check(UISpecialFrames[1] == "LibDanpielUI1Menu", "Escape closes the window")
 end
 check(not page.editor:IsShown() and page.emptyText:IsShown(), "empty list")
+if SCENARIO == "forever" then
+	do
+		local host = CreateFrame("Frame", nil, UIParent)
+		ns.DanpielUI.actions["dMouseOverCasts"].run(host)
+		check(page.frame:GetParent() == host, "editor in shared settings")
+		Options:ShowWindow()
+		check(page.frame:GetParent() == Options.window, "editor back in standalone window")
+	end
+end
 
 M.Click(page.addButton)
 local e1 = Profile:GetEntries()[1]
@@ -1098,13 +1111,13 @@ local function look()
 	end
 end
 local styles = Options:StyleEntries()
-check(#styles == 3 and styles[1].value == "ellesmere" and styles[2].value == "flat" and styles[3].value == "blizzard", "three looks to choose from")
-check(#page.styleDropdown.__lastMenu.items == 3 and look() == Options:Style(), "the look menu shows the look in use")
+check(#styles == 2 and styles[1].value == "ellesmere" and styles[2].value == "flat", "two looks")
+check(#page.styleDropdown.__lastMenu.items == 2 and look() == Options:Style(), "the look menu shows the look in use")
 SlashCmdList.DMOUSEOVERCASTS("style bogus")
 check(Options:Style() == look() and #M.timers == 0, "an unknown look is not taken")
 
 if SCENARIO == "ellesmere" then
-	check(not styles[1].disabled and dMouseOverCastsDB.style == nil and look() == "ellesmere", "EllesmereUI is the look until another is chosen")
+	check(not styles[1].disabled and dMouseOverCastsDB.style == "ellesmere" and look() == "ellesmere", "EllesmereUI is the look until another is chosen")
 	-- EllesmereUI's panel does not open in combat
 	M.eui:Hide()
 	check(not page.frame:IsVisible(), "the page goes with EllesmereUI's panel")
@@ -1122,14 +1135,14 @@ if SCENARIO == "ellesmere" then
 	page.styleDropdown.__lastMenu.items[2][3]()
 	check(M.euiPanel:IsShown(), "nothing moves in the middle of the click")
 	M.RunTimers()
-	check(dMouseOverCastsDB.style == "flat" and not M.euiPanel:IsShown() and dMouseOverCastsOptionsFrame:IsShown()
-		and page.frame:GetParent() == dMouseOverCastsOptionsFrame and look() == "flat", "flat look chosen: EllesmereUI's panel closes, the window opens")
+	check(dMouseOverCastsDB.style == "flat" and not M.euiPanel:IsShown() and Shared() and not dMouseOverCastsOptionsFrame:IsShown()
+		and page.frame:GetParent() == SharedHost() and look() == "flat", "flat look chosen: EllesmereUI's panel closes, the shared window opens")
 	M.eui.OpenPlugin("dMouseOverCasts")
 	check(page.frame:GetParent() == Ellesmere.host and not dMouseOverCastsOptionsFrame:IsShown() and page.frame:IsVisible(),
 		"the section stays in EllesmereUI's panel until a reload and still shows the page")
 	M.eui:Hide()
 	SlashCmdList.DMOUSEOVERCASTS("")
-	check(dMouseOverCastsOptionsFrame:IsShown() and not M.euiPanel:IsShown(), "/dmo opens the window now")
+	check(Shared() and not M.euiPanel:IsShown(), "/dmo opens the shared window now")
 
 	-- The search of EllesmereUI builds its pages out of sight: nothing of ours to build
 	local host = Ellesmere.host
@@ -1148,7 +1161,7 @@ if SCENARIO == "ellesmere" then
 	check(Options:Style() == "flat" and Options:StyleEntries()[1].disabled and not Ellesmere:Open(), "without EllesmereUI its look falls back to the flat one")
 	EllesmereUI = eui
 else
-	check(styles[1].disabled and styles[1].text:find("(", 1, true) and not styles[2].disabled and not styles[3].disabled, "EllesmereUI is listed as not installed")
+	check(styles[1].disabled and styles[1].text:find("(", 1, true) and not styles[2].disabled, "EllesmereUI is listed as not installed")
 	local before = dMouseOverCastsDB.style
 	SlashCmdList.DMOUSEOVERCASTS("style ellesmere")
 	check(dMouseOverCastsDB.style == before and #M.timers == 0, "and cannot be chosen")
@@ -1156,47 +1169,9 @@ else
 	check(Options:Style() == "flat", "its look saved by a client that had it falls back to the flat one")
 	dMouseOverCastsDB.style = before
 
-	-- From one look to the other and back, through the menu of the page on screen
-	local flat, window = Options.pages.flat, dMouseOverCastsOptionsFrame
-	if SCENARIO == "forever" then
-		check(look() == "flat" and Options.pages.stock == nil, "flat look so far, the page of the game's options is not built")
-		page.styleDropdown.__lastMenu.items[3][3]()
-		check(window:IsShown(), "nothing moves in the middle of the click")
-		M.RunTimers()
-		check(dMouseOverCastsDB.style == "blizzard" and not window:IsShown() and SettingsPanel:IsShown() and M.openedCategory == 77, "Blizzard look chosen: the game's options open")
-	end
-	local stock = Options.pages.stock
-	page = stock
-	check(stock and stock ~= flat and not stock.flat and stock.frame:IsVisible() and not flat.frame:IsVisible() and look() == "blizzard",
-		"the game's options have a page of their own, in the stock look")
-	check(#stock.list.__rows == #Profile:GetEntries() and Options.selected == e2 and stock.rows.harm.box:GetText() == "Mind Blast", "with the same macros and selection")
-	M.Type(stock.rows.ctrl.box, "Flash Heal")
-	check(e2.ctrl == "Flash Heal", "and it edits them")
-	stock.styleDropdown.__lastMenu.items[2][3]()
-	M.RunTimers()
-	page = flat
-	check(dMouseOverCastsDB.style == "flat" and not SettingsPanel:IsShown() and window:IsShown() and flat.frame:IsVisible() and look() == "flat",
-		"flat look chosen: the game's options close, the window opens")
-	check(flat.rows.ctrl.box:GetText() == "Flash Heal", "the window shows what was changed in the game's options")
-	M.Click(flat.rows.ctrl.icon, "RightButton")
-
-	-- The game's options in the flat look: a button that opens the window
-	window:Hide()
-	Settings.OpenToCategory(77)
-	check(Options.launcher:IsVisible() and not stock.frame:IsShown() and Options.launcherText:GetText():find("/dmo", 1, true), "game's options, flat look: a note and two buttons")
-	M.Click(Options.launcherOpen)
-	check(not SettingsPanel:IsShown() and window:IsShown() and flat.frame:IsVisible(), "the first opens the window")
-	window:Hide()
-	Settings.OpenToCategory(77)
-	M.Click(Options.launcherHere)
-	M.RunTimers()
-	check(dMouseOverCastsDB.style == "blizzard" and SettingsPanel:IsShown() and stock.frame:IsVisible() and not Options.launcher:IsShown() and not window:IsShown(),
-		"the second brings the settings into the game's options")
-	if SCENARIO == "forever" then
-		SlashCmdList.DMOUSEOVERCASTS("style flat")
-		M.RunTimers()
-		check(window:IsShown() and not SettingsPanel:IsShown(), "/dmo style flat")
-	end
+	dMouseOverCastsDB.style = "blizzard"
+	Profile:Init()
+	check(Options:Style() == "flat" and M.openedCategory == nil, "legacy look migrates to standalone")
 end
 
 -- The look survives a login
