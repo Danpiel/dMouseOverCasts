@@ -1,5 +1,19 @@
 # dMouseOverCasts changelog
 
+## 2.3.0
+
+- **The focus.** "Nobody suitable under the mouse: the focus first": with nobody to cast on under the
+  mouse, the macro tries your focus, as a friend or an enemy, before the target and yourself.
+- **Area spells at the cursor.** One of the two spells can be an area spell (Blizzard, Rain of Fire): it
+  lands on the ground under the mouse at once, without the targeting circle, while the other spell still
+  goes to the unit under the mouse.
+- Macros you have already stay exactly as they are until you switch one of these on.
+- **German and French.** The addon speaks both, besides English and Russian.
+- **The settings window remembers its place.** `/daddons` opens where you left it, after `/reload` and on
+  your other characters too, and has one size on every page.
+
+The `.toc` changed: restart the game after updating, `/reload` is not enough.
+
 ## 2.2.0
 
 - **Settings in the shared settings window.** `/dmo` opens dMouseOverCasts'

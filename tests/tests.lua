@@ -316,10 +316,28 @@ local function wanted(fields, units, mods)
 		end
 	end
 	local harm, target = fields.harm, fields.fallback == "target"
+	-- (an area spell counts as one only while its side has a spell for some key)
+	if fields.cursor == "harm" and harm then
+		if help and suits(units.mouseover, true) then
+			return help, "mouseover"
+		end
+		return harm, "cursor"
+	elseif fields.cursor == "help" and (fields.help or fields.shift or fields.ctrl or fields.alt) then
+		if harm and suits(units.mouseover, false) then
+			return harm, "mouseover"
+		elseif help then
+			return help, "cursor"
+		end
+		return nil
+	end
 	if help and suits(units.mouseover, true) then
 		return help, "mouseover"
 	elseif harm and suits(units.mouseover, false) then
 		return harm, "mouseover"
+	elseif fields.focus and help and suits(units.focus, true) then
+		return help, "focus"
+	elseif fields.focus and harm and suits(units.focus, false) then
+		return harm, "focus"
 	elseif target and harm and suits(units.target, false) then
 		return harm
 	elseif target and help and (fields.selfCast or suits(units.target, true)) then
@@ -375,6 +393,46 @@ for _, spells in ipairs(SPELL_SETS) do
 end
 M.units, M.mods = {}, {}
 check(layoutCount == 80 and cases == 12000 and #wrong == 0, "every set of options casts the right spell at the right unit, however it is written (" .. #wrong .. " of " .. cases .. " wrong: " .. tostring(wrong[1]) .. ")")
+
+-- The same with the focus, and with an area spell at the cursor (the focus changes nothing there).
+cases, wrong = 0, {}
+for _, spells in ipairs(SPELL_SETS) do
+	for option = 0, 7 do
+		for _, extra in ipairs({ { focus = true }, { cursor = "harm" }, { cursor = "help", focus = true } }) do
+			local fields = { fallback = option % 2 == 0 and "target" or "none", selfCast = option % 4 < 2, skipDead = option < 4 }
+			for field, value in pairs(spells) do fields[field] = value end
+			for field, value in pairs(extra) do fields[field] = value end
+			for _, text in ipairs(Macro.Layouts(entry(fields))) do
+				for _, mods in ipairs(MOD_SETS) do
+					M.mods = mods
+					for _, mouseover in ipairs(UNITS) do
+						for _, focus in ipairs(UNITS) do
+							for _, target in ipairs({ false, FRIEND, ENEMY }) do
+								M.units = { mouseover = mouseover or nil, focus = focus or nil, target = target or nil }
+								local spell, unit = M.MacroSpell(text)
+								local wantedSpell, wantedUnit = wanted(fields, M.units, mods)
+								cases = cases + 1
+								if spell ~= wantedSpell or unit ~= wantedUnit then
+									wrong[#wrong + 1] = text
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end
+M.units, M.mods = {}, {}
+check(cases > 80000 and #wrong == 0, "the focus and the cursor (" .. #wrong .. " of " .. cases .. " wrong: " .. tostring(wrong[1]) .. ")")
+check(Macro.Build(entry({ help = "Flash Heal", harm = "Smite", focus = true }))
+	== "#showtooltip\n/cast [@mouseover,harm,nodead]Smite;[@mouseover,help,nodead][@focus,help,nodead]Flash Heal;"
+	.. "[@focus,harm,nodead][harm,nodead]Smite;Flash Heal", "both spells with the focus")
+check(Macro.Build(entry({ help = "Flash Heal", harm = "Blizzard", cursor = "harm" }))
+	== "#showtooltip\n/cast [@mouseover,help,nodead]Flash Heal;[@cursor]Blizzard", "a harmful area spell")
+check(Macro.Build(entry({ harm = "Blizzard", cursor = "harm" })) == "#showtooltip\n/cast [@cursor]Blizzard", "an area spell alone")
+check(Macro.Build(entry({ harm = "Smite", cursor = "help" })) == SMITE_SHORT, "an area spell that is not there: the usual macro")
+check(#Macro.Build(entry({ help = "Быстрое исцеление", harm = "Кара", focus = true })) <= 255, "Russian names with the focus fit")
 
 -- Spell input ---------------------------------------------------------------
 local text, icon, known = ns.ResolveSpell("2061")

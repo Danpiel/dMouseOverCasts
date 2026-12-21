@@ -2,11 +2,13 @@
 ## Title: |cFFFFFFFFd|r|cFF33BBFFMouseOver|r|cFFFFFFFFCasts|r
 ## Notes: Builds mouseover macros for you: pick a helpful spell for friends and a harmful one for enemies, then drag the macro to your action bar.
 ## Notes-ruRU: Собирает макросы по маусоверу: выберите помогающее заклинание для союзников и атакующее для врагов и перетащите готовый макрос на панель.
+## Notes-deDE: Erstellt Mouseover-Makros für dich: wähle einen hilfreichen Zauber für Freunde und einen schädlichen für Feinde und zieh das Makro auf deine Aktionsleiste.
+## Notes-frFR: Crée pour vous des macros au survol : choisissez un sort bénéfique pour les alliés et un sort nuisible pour les ennemis, puis glissez la macro sur votre barre d'action.
 ## Author: Danpiel
-## Version: 2.2.0
+## Version: 2.3.0
 ## Category: Combat
 ## IconTexture: Interface\Icons\Spell_Holy_FlashHeal
-## SavedVariables: dMouseOverCastsDB
+## SavedVariables: dMouseOverCastsDB, LibDanpielUIDB
 ## OptionalDeps: EllesmereUI
 ## X-Curse-Project-ID: 1848802
 ## AddonCompartmentFunc: dMouseOverCasts_OnAddonCompartmentClick

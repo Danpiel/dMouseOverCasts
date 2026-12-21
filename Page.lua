@@ -17,7 +17,7 @@ local Skin = ns.Skin
 local Spellbook = ns.Spellbook
 local Guard = ns.Guard
 
-Page.WIDTH, Page.HEIGHT = 640, 496
+Page.WIDTH, Page.HEIGHT = 640, 548
 -- The spell boxes of every page: a shift-clicked spell goes into the one that has the keyboard.
 Page.boxes = {}
 
@@ -891,11 +891,33 @@ function Page:BuildEditor(panel)
 	end
 	self.helpRow, self.harmRow = self.rows.help, self.rows.harm
 
+	-- An area spell at the cursor instead of a unit: which of the two it is.
+	local cursorLabel = self:Label(editor, L["Area spell, at the cursor"])
+	cursorLabel:SetPoint("TOPLEFT", 0, y - 7)
+	self.cursorDropdown = self:Dropdown(editor, 170, {
+		{ text = L["no"], value = "none" },
+		{ text = L["the harmful spell"], value = "harm" },
+		{ text = L["the helpful spell"], value = "help" },
+	}, function()
+		return Selected() and Selected().cursor
+	end, function(side)
+		Commit("cursor", side)
+	end)
+	self.cursorDropdown:SetPoint("LEFT", cursorLabel, "RIGHT", 10, 0)
+	Tooltip(self.cursorDropdown, L["Area spell, at the cursor"],
+		L["The spell lands on the ground under the mouse at once, without the targeting circle (Blizzard, Rain of Fire). The other spell still goes to the unit under the mouse. The focus, the target and yourself are left out."])
+	y = y - SPELL_ROW_HEIGHT
+
 	-- Fallbacks: each one can be left out.
+	self.focusCheck = self:Check(editor, L["Nobody suitable under the mouse: the focus first"], function(checked)
+		Commit("focus", checked)
+	end)
+	self.focusCheck:SetPoint("TOPLEFT", -4, y - 2)
+
 	self.targetCheck = self:Check(editor, L["Nobody suitable under the mouse: cast on the target"], function(checked)
 		Commit("fallback", checked and "target" or "none")
 	end)
-	self.targetCheck:SetPoint("TOPLEFT", -4, y - 2)
+	self.targetCheck:SetPoint("TOPLEFT", self.focusCheck, "BOTTOMLEFT", 0, 0)
 
 	self.selfCheck = self:Check(editor, L["Otherwise the helpful spell on yourself"], function(checked)
 		Commit("selfCast", checked)
@@ -1070,10 +1092,16 @@ function Page:RefreshEditor(entry, book)
 		self:RefreshSpellRow(self.rows[spec.field], entry, book)
 	end
 
+	-- An area spell at the cursor needs no unit: nothing is left to fall back to.
+	local fallbacks = not entry.custom and not Macro.CursorSide(entry)
+	self.cursorDropdown:SetEnabled(not entry.custom)
+	self.cursorDropdown:GenerateMenu()
+	self.focusCheck:SetChecked(entry.focus)
+	self.focusCheck:SetEnabled(fallbacks)
 	self.targetCheck:SetChecked(entry.fallback ~= "none")
-	self.targetCheck:SetEnabled(not entry.custom)
+	self.targetCheck:SetEnabled(fallbacks)
 	self.selfCheck:SetChecked(entry.selfCast)
-	self.selfCheck:SetEnabled(not entry.custom)
+	self.selfCheck:SetEnabled(fallbacks)
 	self.deadCheck:SetChecked(entry.skipDead)
 	self.deadCheck:SetEnabled(not entry.custom)
 	self.customCheck:SetChecked(entry.custom)

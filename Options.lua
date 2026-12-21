@@ -254,7 +254,7 @@ function Options:Refresh()
 end
 
 if ns.DanpielUI then
-	ns.DanpielUI:Register("dMouseOverCasts", ns.DanpielUI.Text("Mouseover spells", "Макросы мыши"), function(host)
+	ns.DanpielUI:Register("dMouseOverCasts", ns.DanpielUI.Text("Mouseover spells", "Макросы мыши", "Mouseover-Zauber", "Sorts au survol"), function(host)
 		Options:ShowEmbedded(host)
 	end, { width = Page.WIDTH, height = Page.HEIGHT, subtitle = ns.version and "v" .. ns.version })
 end

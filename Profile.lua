@@ -26,6 +26,8 @@ local function NewEntry()
 		ctrl = "", -- the same for Ctrl
 		alt = "", -- the same for Alt
 		harm = "", -- cast on enemies
+		focus = false, -- nothing under the mouse: first the focus, as a friend or an enemy
+		cursor = "none", -- the area spell cast at the cursor: "harm", "help" (that spell) or "none"
 		fallback = "target", -- nothing under the mouse: "target" or "none"
 		selfCast = true, -- helpful spell on yourself as the last resort
 		skipDead = true, -- off for resurrection spells
@@ -47,6 +49,9 @@ local function Sanitize(entry)
 	end
 	if clean.fallback ~= "target" and clean.fallback ~= "none" then
 		clean.fallback = "target"
+	end
+	if clean.cursor ~= "harm" and clean.cursor ~= "help" then
+		clean.cursor = "none"
 	end
 	if clean.scope ~= "char" and clean.scope ~= "general" then
 		clean.scope = "char"

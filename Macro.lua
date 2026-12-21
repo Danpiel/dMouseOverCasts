@@ -7,7 +7,17 @@
 -- enemy target gets the harmful spell; otherwise the helpful spell is cast the way its own button
 -- casts it: on a friendly target, else on yourself (the game's auto self-cast).
 --
--- Every part is optional: one spell alone makes a macro, and both fallbacks can be turned off.
+-- Every part is optional: one spell alone makes a macro, and every fallback can be turned off.
+--
+-- With the focus on, it comes right after the unit under the mouse, as a friend or an enemy:
+--   /cast [@mouseover,harm,nodead]Smite;[@mouseover,help,nodead][@focus,help,nodead]Heal;
+--         [@focus,harm,nodead][harm,nodead]Smite;Heal
+-- (the enemy under the mouse first: a friendly focus must not take the cast from it)
+--
+-- An area spell (cursor = "harm" or "help": that spell) lands on the ground under the mouse. It
+-- needs no unit, so it is what remains when the other spell has nobody under the mouse, and the
+-- focus, the target and yourself never get a turn:
+--   /cast [@mouseover,help,nodead]Heal;[@cursor]Blizzard
 --
 -- A helpful spell can have variants for Shift, Ctrl and Alt: another spell, or another rank of the
 -- same one, cast instead while the key is held. They go to the same units:
@@ -69,6 +79,23 @@ local function Set(mod, conditions)
 	return "[" .. conditions .. "]"
 end
 
+-- The side of an entry that is an area spell cast at the cursor: "harm", "help", or nil. A side
+-- without a spell does not count.
+function Macro.CursorSide(entry)
+	if entry.cursor == "harm" then
+		return Spell(entry.harm) and "harm" or nil
+	elseif entry.cursor == "help" then
+		if Spell(entry.help) then
+			return "help"
+		end
+		for _, mod in ipairs(Macro.MODS) do
+			if Spell(entry[mod]) then
+				return "help"
+			end
+		end
+	end
+end
+
 local PREFIX = "#showtooltip\n/cast "
 
 -- The /cast line of an entry without the prefix: the text Build prefers, and for the entries that
@@ -95,6 +122,8 @@ local function Layouts(entry)
 	local target, own = entry.fallback ~= "none", entry.selfCast and true or false
 	local friend = "@mouseover,help" .. alive
 	local enemy = "[@mouseover,harm" .. alive .. "]"
+	local focusFriend = entry.focus and "@focus,help" .. alive or nil
+	local focusEnemy = entry.focus and "[@focus,harm" .. alive .. "]" or ""
 	-- Without a unit the conditions check the current target.
 	local enemyTarget = "[harm" .. alive .. "]"
 
@@ -107,20 +136,49 @@ local function Layouts(entry)
 		return table.concat(clauses, ";")
 	end
 
+	-- An area spell at the cursor: the other spell for its unit under the mouse, then this one.
+	local cursor = Macro.CursorSide(entry)
+	if cursor == "harm" then
+		return (#helps > 0 and Helps() .. ";" or "") .. "[@cursor]" .. harm
+	elseif cursor == "help" then
+		local clauses = { harm and enemy .. harm or nil }
+		for _, variant in ipairs(helps) do
+			clauses[#clauses + 1] = Set(variant.mod, "@cursor") .. variant.spell
+		end
+		return table.concat(clauses, ";")
+	end
+
+	-- What a helpful spell falls back to when the target or yourself may get it.
+	local function Rest(mod)
+		if target and own then
+			return Set(mod, "") -- a plain cast: the friendly target, else yourself
+		elseif target then
+			return Set(mod, "help" .. alive)
+		elseif own then
+			return Set(mod, "@player")
+		end
+		return ""
+	end
+
 	if #helps == 0 then
-		return enemy .. (target and enemyTarget or "") .. harm
+		return enemy .. focusEnemy .. (target and enemyTarget or "") .. harm
 	end
 	if not harm then
 		return Helps(function(mod)
-			if target and own then
-				return Set(mod, "") -- a plain cast: the friendly target, else yourself
-			elseif target then
-				return Set(mod, "help" .. alive)
-			elseif own then
-				return Set(mod, "@player")
-			end
-			return ""
+			return (focusFriend and Set(mod, focusFriend) or "") .. Rest(mod)
 		end)
+	end
+	if focusFriend then
+		local text = enemy .. harm .. ";" .. Helps(function(mod)
+			return Set(mod, focusFriend)
+		end) .. ";" .. focusEnemy .. (target and enemyTarget or "") .. harm
+		if target or own then
+			for _, variant in ipairs(helps) do
+				local set = Rest(variant.mod)
+				text = text .. ";" .. (set == "[]" and "" or set) .. variant.spell
+			end
+		end
+		return text
 	end
 	if not target then
 		if own then
