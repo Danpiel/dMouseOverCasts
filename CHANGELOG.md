@@ -1,5 +1,12 @@
 # dMouseOverCasts changelog
 
+## 2.3.1
+
+- **Names in Russian on an English client.** A macro's name or text typed in Russian came out as empty boxes in
+  the flat look: the game's western font file has no Cyrillic. Every text now has the letters of every alphabet.
+
+Only existing files changed: `/reload` after updating is enough.
+
 ## 2.3.0
 
 - **The focus.** "Nobody suitable under the mouse: the focus first": with nobody to cast on under the

@@ -5,7 +5,7 @@
 ## Notes-deDE: Erstellt Mouseover-Makros für dich: wähle einen hilfreichen Zauber für Freunde und einen schädlichen für Feinde und zieh das Makro auf deine Aktionsleiste.
 ## Notes-frFR: Crée pour vous des macros au survol : choisissez un sort bénéfique pour les alliés et un sort nuisible pour les ennemis, puis glissez la macro sur votre barre d'action.
 ## Author: Danpiel
-## Version: 2.3.0
+## Version: 2.3.1
 ## Category: Combat
 ## IconTexture: Interface\Icons\Spell_Holy_FlashHeal
 ## SavedVariables: dMouseOverCastsDB, LibDanpielUIDB
